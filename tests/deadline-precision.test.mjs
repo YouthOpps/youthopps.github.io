@@ -64,6 +64,7 @@ test('listings, details and search indexes preserve deadline precision', async t
       deadline: '2026-10-15T23:59:00+02:00'},
     {...base, id: 'calendar', title: 'Calendar closing date', deadline: '2026-10-15'},
     {...base, id: 'unknown', title: 'Unspecified deadline', deadline: null},
+    {...base, id: 'future', title: 'Future opportunity', deadline: '2999-12-15T13:00:00Z'},
   ];
   await writeSources(input, {opportunities: records, sources: [
     {source: 'fixture', website_url: 'https://example.org/', publisher_country: 'DK'},
@@ -82,6 +83,14 @@ test('listings, details and search indexes preserve deadline precision', async t
     assert.ok(item.html.includes(expected), record.id);
     assert.ok(detail.includes(expected), record.id);
     assert.ok(listing.includes(expected), record.id);
+    const expired = isExpired(deadlineTime(record.deadline));
+    const expiryLabel = expired ?
+        '<span class="expiry-label">Expired</span>' :
+        '<span class="expiry-label" hidden></span>';
+    assert.ok(detail.includes(expiryLabel), record.id);
+    assert.ok(item.html.includes(expiryLabel), record.id);
+    const row = listing.match(new RegExp(`<tr[^>]*>[^]*?/opportunity/${record.id}/[^]*?</tr>`))[0];
+    assert.ok(row.endsWith(`${expiryLabel}</td></tr>`), record.id);
     if (record.deadline) {
       assert.ok(detail.includes(`datetime="${record.deadline}"`));
       assert.ok(detail.includes(`data-deadline="${deadlineTime(record.deadline)}"`));

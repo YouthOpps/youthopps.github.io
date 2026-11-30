@@ -4,6 +4,7 @@ export {markdown} from './docs.mjs';
 import {writeFeeds, feedPath} from './feeds.mjs';
 import {writeSitemaps} from './sitemaps.mjs';
 import {loadData, compareDeadlines, deadlineTime} from './data.mjs';
+import {isExpired} from '../assets/discovery.js';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
@@ -166,7 +167,14 @@ const recordKinds=r=>{
 const kindNotice=r=>recordKinds(r).map(kind=>`<p class="small"><span class="tag">${e(kind.label)}</span> ${e(kind.note)}</p>`).join('');
 const detailAction=r=>recordKinds(r)[0]?.action||'Read the original & apply ↗';
 const detailDescription=r=>r.summary.trim()||recordKinds(r)[0]?.note||'Original-source opportunity information. Confirm dates, eligibility and application details with the publisher.';
-const deadline=r=>`${r.deadline?`<time datetime="${e(r.deadline)}">${e(deadlineLabel(r.deadline))}</time>`:'<span>Not provided</span>'}<span class="expiry-label" hidden>Expired</span>`;
+const deadline = record => {
+  const expired = isExpired(deadlineTime(record.deadline), now);
+  const date = record.deadline ?
+      `<time datetime="${e(record.deadline)}">${e(deadlineLabel(record.deadline))}</time>` :
+      '<span>Not provided</span>';
+  const label = expired ? 'Expired' : '';
+  return `${date}<span class="expiry-label"${expired ? '' : ' hidden'}>${label}</span>`;
+};
 const expiry=r=>Number.isFinite(deadlineTime(r.deadline))?` data-deadline="${deadlineTime(r.deadline)}"`:'';
 const categoryTone=category=>['scholarships','internships','volunteering','training','jobs','competitions','grants','fellowships'].includes(category)?category:'other';
 const row=r=>`<tr class="opportunity"${expiry(r)}><td><div class="opportunity-heading"><span class="opportunity-type type-${categoryTone(r.category)}">${e(label(r.category))}</span><div class="opportunity-content"><a class="row-title" lang="${e(r.language||'und')}" href="/opportunity/${slug(r.id)}/">${e(r.title)}</a><div class="opportunity-source">${sourceCell(r)}</div>${recordKinds(r).filter(kind=>kind.label!=='Opportunity').map(kind=>`<span class="row-category">${e(kind.label)}<span class="sr-only"> ${e(kind.note)}</span></span>`).join('')}</div></div></td><td data-label="Destination">${r.host_countries.length?e(r.host_countries.map(countryName).join(', ')):'Not provided'}</td><td data-label="Deadline">${deadline(r)}</td></tr>`;
