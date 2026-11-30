@@ -54,6 +54,8 @@ Every build reads one selected `datas/` snapshot, validates it, and creates stat
 
 Search and combined filters cover the whole selected collection before pagination. Publisher country, destination and applicant eligibility are separate. Public source names use the pipeline-provided `display_name`, containing only the concise institution name. Older metadata retains the official website domain without www as its fallback, or a provided name when no website is available. External website links retain their domain labels; full attribution remains separate. Opportunity source cells stack institution and website on separate lines. The institution links to the internal publisher detail page; the website links to the original official site; publisher country remains available through the country filters. A leading website name is omitted from the institution label to avoid duplication. Missing institution or website information is explicitly identified. Full disclosures remain on detail pages. Unexpired dated records sort by nearest deadline first, followed by unknown deadlines, then expired records in deadline order. Equal deadlines use record IDs for stable ties. Build output and browser search use the same ordering before pagination; the homepage preview also refreshes from the full collection. Expiry and ordering refresh on load, every 30 seconds and when returning to the tab. Expired records remain visible and turn grey through browser JavaScript. Timestamp deadlines display the full UTC date and closing time, including nonzero milliseconds, after converting the supplied offset; this is the same instant used for expiry. Date-only deadlines preserve the original calendar-date label and explicitly say that the closing time is not provided. When no timezone-bearing closing instant is supplied, expiry conservatively waits through the end of that date in UTC-12 (Anywhere on Earth); this is an uncertainty bound, not a claim about the publisher timezone or whether applications remain open. Explicit timezone-bearing timestamps retain their exact closing instant. A displayed academic year or project period is not an application deadline. Static browsing works without JavaScript; search and live expiry need it.
 
+Expiry labels contain text only for deadlines that have passed. Generated details, listings and search-result HTML use the build clock, so text readers do not mistake hidden labels for expired opportunities. Browser refreshes update both label text and visibility from the current clock, including when returning to a tab. Unknown deadlines keep an empty label.
+
 Source cards keep publisher identity and attribution above a separated collection summary. The action row places the internal opportunity link on the left and the official website on the right, sharing a baseline and wrapping when space is limited. Collection history remains available in a keyboard-accessible disclosure. These cards use the shared site palette, typography and borders.
 
 ## RSS subscriptions
@@ -93,6 +95,20 @@ sitemap and links to it discreetly from the footer. It identifies
 publisher contact policies. Publish and verify this page before deploying that
 identity in source adapters. The existing contact address and human-reviewed
 source-removal policy remain authoritative.
+
+## Search discovery and monitoring
+
+The site builds static European study, internship and scholarship guides.
+Destination drives the regional selection. The dated listings reflect the
+deployment snapshot and link to original publishers for eligibility and current
+applications. Each guide has a canonical URL and is linked from the catalogue,
+sitemap and llms.txt.
+
+The website check workflow validates static discovery alongside the build.
+The weekly production check samples endpoint status, media types, sitemap
+structure and canonical discovery pages. See the
+[search discovery baseline and operating procedure](https://github.com/YouthOpps/youthopps.github.io/blob/main/docs/operations/search-discovery.md)
+for commands, verification limits and the repeatable search and AI benchmark.
 
 ## Delivery
 

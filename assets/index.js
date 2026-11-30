@@ -12,7 +12,10 @@ function updateExpiry() {
  for (const item of document.querySelectorAll('[data-deadline]')) {
   const expired = isExpired(item.dataset.deadline, now);
   item.classList.toggle('expired', expired);
-  for (const label of item.querySelectorAll('.expiry-label')) label.hidden = !expired;
+  for (const label of item.querySelectorAll('.expiry-label')) {
+   label.textContent = expired ? 'Expired' : '';
+   label.hidden = !expired;
+  }
  }
 }
 updateExpiry();
