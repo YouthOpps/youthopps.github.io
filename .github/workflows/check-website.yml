@@ -21,3 +21,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm run check
+      - run: python3 scripts/check-discovery.py --build dist
