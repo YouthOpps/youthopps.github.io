@@ -37,7 +37,7 @@ test('Europe guides use dated destinations and match visible structured data', a
       ['https://youthopps.org/opportunity/match/']);
   assert.match(await page('opportunity/past'), /class="expiry-label">Expired/);
   for (const id of ['match', 'missing']) {
-    assert.match(await page(`opportunity/${id}`), /class="expiry-label" hidden>Expired/);
+    assert.match(await page(`opportunity/${id}`), /class="expiry-label" hidden><\/span>/);
   }
   assert.match(await page('opportunities/page/2'), /<title>All opportunities – Page 2/);
   assert.match(await fs.readFile(path.join(out, 'sitemap-pages.xml'), 'utf8'),

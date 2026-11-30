@@ -1,6 +1,6 @@
 # Search discovery baseline and operating procedure
 
-Measured 2026-11-30 against youthopps.org and website base 61dab8e5c8a1dadfff76944a6e6897160be2dba0 with published data snapshot 46da41def9a9e0f91337f8f391a4a91722260e35. Live build report returned 9,860 records and 13,114 routes, built at 12:36 UTC. The candidate uses that same pinned data. See [issue 56](https://github.com/YouthOpps/youthopps.github.io/issues/56).
+Measured 2026-11-30 against youthopps.org and website base 61dab8e5c8a1dadfff76944a6e6897160be2dba0 with published data snapshot 46da41def9a9e0f91337f8f391a4a91722260e35. Live build report returned 9,860 records and 13,114 routes, built at 12:36 UTC. The candidate uses that same pinned data. PR 58 added truthful static expiry on main during the audit. This branch preserves that fix and verifies it across the full pinned dataset. See [issue 56](https://github.com/YouthOpps/youthopps.github.io/issues/56).
 
 ## Production HTTP evidence
 
@@ -26,7 +26,7 @@ The repository documents Cloudflare Pages using Node 22, npm run build, dist and
 | P0 | No site-wide failure reproduced by the HTTP checks. | Escalate verified widespread 5xx, crawl denial or canonical/indexing failure when observed. |
 | P1 | Five candidate intent routes returned 404. The catalog had taxonomy and country filters but no dedicated Europe study, internship or scholarship entry points. | Add three static guides with distinct intent, metadata, cross-links and sitemap entries. Reuse existing fellowship and volunteering routes. |
 | P1 | 390 generated pages were unreachable from home, including 13 entry points and their pagination branches associated with unknown publisher country and country hubs. The base scan found no broken internal links. | Link country hubs and the unknown publisher-country branch of each category. Verify reachability from home over HTML anchor links. |
-| P1 | All elapsed-deadline details hid the expired badge in initial HTML and relied on client refresh. | Render expiry as of the build and retain client updates. Audit the published snapshot separately from upstream source statuses. |
+| P1 | All elapsed-deadline details hid the expired badge in initial HTML and relied on client refresh. | Preserve the static expiry fix from PR 58, retain client updates and verify every detail against the build clock. |
 | P2 | Opportunity pagination repeated titles and descriptions. The live sitemap includes all generated entries, including archives and low-information pages. | Add page-number-specific metadata for opportunity collections. Evaluate exclusion of genuinely thin pages against Search Console data before changing sitemap policy. |
 | P2 | One shared homepage/catalog search index is 13.24 MB raw and about 832 KB in local gzip. JavaScript fetches it on discovery pages for client search and deadline reordering. | New guides avoid this index. Profile network, parse and hydration costs on a throttled mobile run before changing search architecture. |
 | P2 | Data contract cannot reliably infer full funding, cross-border eligibility or rolling applications from blank fields. Five records had a funding field in the pinned snapshot. | Do not publish fully funded or international eligibility collections until reliable facts and sufficient coverage exist. Seek adapter-level corrections with dated publisher evidence. |
