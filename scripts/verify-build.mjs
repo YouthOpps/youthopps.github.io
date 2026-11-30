@@ -1,14 +1,28 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {loadData} from './data.mjs';
+import {deadlineTime, loadData} from './data.mjs';
 const out=process.argv[2]||'dist';
 const catalog=await loadData(process.env.DATA_PATH||'data-source/datas');
 const report=JSON.parse(await fs.readFile(path.join(out,'build-report.json'),'utf8'));
 const records=catalog.opportunities;
-if(report.records.length!==records.length||new Set(report.records.map(r=>r.id)).size!==records.length)throw Error('Build lost or duplicated catalog records');
+const builtAt = Date.parse(report.generated_at);
+const deadlines = {upcoming: 0, elapsed: 0, unknown: 0, upstreamFutureExpired: 0};
+const renderedIds = new Set(report.records.map(record => record.id));
+if(report.records.length!==records.length||renderedIds.size!==records.length)throw Error('Build lost or duplicated catalog records');
 for(const record of records){
- if(!report.records.some(r=>r.id===record.id))throw Error('Missing rendered record');
+ if(!renderedIds.has(record.id))throw Error('Missing rendered record');
  const html=await fs.readFile(path.join(out,'opportunity',record.id.toLowerCase(),'index.html'),'utf8');
+ const deadline = deadlineTime(record.deadline);
+ const expired = deadline < builtAt;
+ if (html.includes('<span class="expiry-label">Expired</span>') !== expired) {
+   throw Error(`Incorrect static expiry label: ${record.id}`);
+ }
+ if (!Number.isFinite(deadline)) deadlines.unknown++;
+ else if (expired) deadlines.elapsed++;
+ else {
+   deadlines.upcoming++;
+   if (record.status === 'expired') deadlines.upstreamFutureExpired++;
+ }
  if(!html.includes('row-title')&&!html.includes('page-title'))throw Error('Empty opportunity detail');
 }
 for(const route of report.routes)await fs.access(path.join(out,route,'index.html'));
@@ -18,4 +32,11 @@ for(const country of [...new Set(report.records.filter(r=>r.kind!=='unknown').ma
  const html=await fs.readFile(path.join(out,route,'index.html'),'utf8');
  if(!html.includes('class="opportunity"'))throw Error('Country page contains no record rows');
 }
-console.log(JSON.stringify({records:records.length,routes:report.routes.length,countryCollections:'verified',generated_at:report.generated_at}));
+console.log(JSON.stringify({records:records.length,routes:report.routes.length,countryCollections:'verified',generated_at:report.generated_at,
+ deadlines,sourceFreshness: {
+   sources: catalog.sources.length,
+   failed: catalog.sources.filter(source => source.status === 'fail').length,
+   missingSuccessTimestamp: catalog.sources.filter(source => !source.last_success_at).length,
+   successOlderThanWeek: catalog.sources.filter(source =>
+     Date.parse(source.last_success_at) < builtAt - 7 * 86400000).length,
+ }}));
