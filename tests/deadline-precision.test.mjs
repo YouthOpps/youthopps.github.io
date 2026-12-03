@@ -89,6 +89,10 @@ test('listings, details and search indexes preserve deadline precision', async t
         '<span class="expiry-label" hidden></span>';
     assert.ok(detail.includes(expiryLabel), record.id);
     assert.ok(item.html.includes(expiryLabel), record.id);
+    assert.ok(detail.includes(`class="wrap section narrow${expired ? ' expired' : ''}"`), record.id);
+    assert.ok(item.html.startsWith(`<tr class="opportunity${expired ? ' expired' : ''}"`), record.id);
+    assert.ok(detail.includes('View original opportunity ↗'), record.id);
+    assert.ok(!detail.includes('Read the original &amp; apply'), record.id);
     const row = listing.match(new RegExp(`<tr[^>]*>[^]*?/opportunity/${record.id}/[^]*?</tr>`))[0];
     assert.ok(row.endsWith(`${expiryLabel}</td></tr>`), record.id);
     if (record.deadline) {

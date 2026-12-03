@@ -97,7 +97,7 @@ test('programme and institutional records show accurate kind notices on catalog 
    const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
    assert.equal(graph.find(node=>node['@type']==='WebPage').description,description);
   }
-  assert.ok(regular.includes('Read the original &amp; apply ↗'));assert.ok(!regular.includes('Programme overview'));assert.ok(!regular.includes('Institutional grant'));
+  assert.ok(regular.includes('View original opportunity ↗'));assert.ok(!regular.includes('Programme overview'));assert.ok(!regular.includes('Institutional grant'));
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
@@ -159,7 +159,7 @@ test('canonical record kinds override legacy tags and preserve information-only 
   }
   for(const id of ['opportunity-conflict','unknown-conflict']){
    const html=await fs.readFile(path.join(out,'opportunity',id,'index.html'),'utf8');
-   assert.ok(html.includes(id==='unknown-conflict'?'Visit the original source ↗':'Read the original &amp; apply ↗'),id+' accurate discovery action');
+   assert.ok(html.includes(id==='unknown-conflict'?'Visit the original source ↗':'View original opportunity ↗'),id+' accurate discovery action');
    if(id==='unknown-conflict'){assert.ok(html.includes('Indexed source page'));assert.ok(!html.includes('Read the original &amp; apply'));}
    assert.ok(!html.includes('Programme overview'));assert.ok(!html.includes('Institutional grant'));
    const row=(listing.match(/<tr class="opportunity"[^>]*>[\s\S]*?<\/tr>/g)||[]).find(row=>row.includes('/opportunity/'+id+'/"'));
