@@ -23,8 +23,29 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "f9254720e4a519741c2858eec3780d2485faa727"
           git switch -c issue/62-source-questions FETCH_HEAD
           git submodule update --init --recursive
-          git grep -inE 'data-pipeline/discussions|collection questions|discussions/categories/ideas|source questions' | cut -c1-400 || true
-          for url in https://youthopps.org/{docs/contributing,docs/trust,contact}/ https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas https://github.com/YouthOpps/data-pipeline/issues; do
-            curl -LsS --max-time 25 -o /tmp/page -w '%{http_code} %{url_effective}\n' "$url"
-            grep -oE 'href="https://github.com/YouthOpps/[^"]*(discussions|issues)[^"]*"' /tmp/page | sort -u | head -15 || true
-          done
+          python3 - <<'PY'
+          from pathlib import Path
+          edits = {"docs/contributing.md":[["- **New source or collection fix:** data-pipeline.","- **Source suggestions and collection questions** go to website Discussions under Ideas.\n- **Adapter and collection bugs or improvements** go to data-pipeline Issues."],["[Discussions](https://github.com/YouthOpps/data-pipeline/discussions)","[Suggest a source or ask about collection](https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas)"]],"docs/trust.md":[["[Discussions](https://github.com/YouthOpps/data-pipeline/discussions) for collection questions; [Issues](https://github.com/YouthOpps/data-pipeline/issues/new) for collection bugs or data corrections.","Use [Ideas](https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas) for source suggestions and collection questions. Use [Issues](https://github.com/YouthOpps/data-pipeline/issues/new) for adapter or collection bugs, improvements and data corrections."]],"scripts/build.mjs":[["For source integrations and data collection: <a href=\"https://github.com/YouthOpps/data-pipeline/discussions\">Discussions — questions and ideas</a>","<a href=\"https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas\">Suggest a source or ask about data collection</a>"],["Report a collection bug or data correction","Report an adapter or collection bug, propose an improvement or correct data"]]}
+          for name, changes in edits.items():
+              path = Path(name)
+              content = path.read_text()
+              for before, after in changes:
+                  assert content.count(before) == 1
+                  content = content.replace(before, after)
+              path.write_text(content)
+          PY
+          git diff --check
+          git diff --stat
+          for file in docs/contributing.md docs/trust.md scripts/build.mjs; do echo "RESULT $file $(git hash-object "$file")"; done
+          npm run check
+          python3 scripts/check-discovery.py --build dist
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ['docs/contributing', 'docs/trust', 'contact']:
+              html = Path('dist',name,'index.html').read_text()
+              assert 'href="https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas"' in html, name
+              assert 'href="https://github.com/YouthOpps/data-pipeline/issues/new"' in html, name
+          for file in Path('dist').rglob('*.html'):
+              assert 'data-pipeline/discussions' not in file.read_text().lower(), file
+          print("PASS all generated HTML")
+          PY
