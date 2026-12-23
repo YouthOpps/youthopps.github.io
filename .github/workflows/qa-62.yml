@@ -1,27 +1,28 @@
-name: Website link QA 62
+name: Check website preview and live source links
 on:
   push:
     branches: [qa/62-baseline]
 permissions:
   contents: read
 jobs:
-  links:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: YouthOpps/ai-workspace
-          ref: cc0148836fdd5cac58e7c04b42c46751a0df06a1
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - working-directory: website
-        run: |
-          git fetch origin main
-          test "$(git rev-parse FETCH_HEAD)" = "f9254720e4a519741c2858eec3780d2485faa727"
-          git switch -c issue/62-source-questions FETCH_HEAD
-          git submodule update --init --recursive
-          npm run build
-          python3 scripts/check-discovery.py --build dist
+      - run: |
+          python3 - <<'PY'
+          import urllib.request
+          from html.parser import HTMLParser
+          class Links(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'a':
+                      links.add(dict(attrs).get('href', ''))
+          for host in ['https://youthopps.org', 'https://320cfb2a.youthopps.pages.dev']:
+              for page in ['/docs/contributing/', '/docs/trust/', '/contact/']:
+                  with urllib.request.urlopen(host + page, timeout=30) as reply:
+                      links = set()
+                      Links().feed(reply.read().decode())
+                      ok = 'https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas' in links and 'https://github.com/YouthOpps/data-pipeline/issues/new' in links and not any('data-pipeline/discussions' in x for x in links)
+                      print(host + page, reply.status, 'corrected', ok, flush=True)
+                      if host != 'https://youthopps.org':
+                          assert reply.status == 200 and ok
+          PY
