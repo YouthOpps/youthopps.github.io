@@ -12,7 +12,8 @@ Maintainer | Merge, verify and close the issue
 
 ## Choose the right place
 
-- **New source or collection fix:** data-pipeline.
+- **Source suggestions and collection questions** go to website Discussions under Ideas.
+- **Adapter and collection bugs or improvements** go to data-pipeline Issues.
 - **Search, design, accessibility or documentation:** youthopps.org.
 - **AI rules or skills:** ai-workspace.
 - **Published data correction:** report it; do not open a development PR in data-source.
@@ -20,7 +21,7 @@ Maintainer | Merge, verify and close the issue
 | Project | Questions and ideas | Bugs and concrete changes |
 | --- | --- | --- |
 | youthopps.org | [Discussions](https://github.com/YouthOpps/youthopps.github.io/discussions) | [Report an issue](https://github.com/YouthOpps/youthopps.github.io/issues/new) |
-| data-pipeline | [Discussions](https://github.com/YouthOpps/data-pipeline/discussions) | [Report an issue](https://github.com/YouthOpps/data-pipeline/issues/new) |
+| data-pipeline | [Suggest a source or ask about collection](https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas) | [Report an issue](https://github.com/YouthOpps/data-pipeline/issues/new) |
 
 ## Mandatory AI workspace entry
 
