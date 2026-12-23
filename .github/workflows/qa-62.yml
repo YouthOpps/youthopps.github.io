@@ -1,0 +1,27 @@
+name: Website link QA 62
+on:
+  push:
+    branches: [qa/62-baseline]
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: YouthOpps/ai-workspace
+          ref: cc0148836fdd5cac58e7c04b42c46751a0df06a1
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: website
+        run: |
+          git fetch origin main
+          test "$(git rev-parse FETCH_HEAD)" = "f9254720e4a519741c2858eec3780d2485faa727"
+          git switch -c issue/62-source-questions FETCH_HEAD
+          git submodule update --init --recursive
+          npm run build
+          python3 scripts/check-discovery.py --build dist
