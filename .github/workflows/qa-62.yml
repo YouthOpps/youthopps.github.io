@@ -49,3 +49,53 @@ jobs:
               assert 'data-pipeline/discussions' not in file.read_text().lower(), file
           print("PASS all generated HTML")
           PY
+      - name: Independent keyboard and viewport checks
+        working-directory: website
+        run: |
+          set -eu
+          git diff --stat
+          git diff | sha256sum
+          npm install --prefix "$RUNNER_TEMP/qa62" --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          python3 -m http.server 8757 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/server.log" 2>&1 &
+          trap 'kill $!' EXIT
+          cd "$RUNNER_TEMP/qa62"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from 'playwright-core';
+
+          const browser = await chromium.launch({channel: 'chrome'});
+          const github = 'https://github.com/YouthOpps/';
+          const ideas = github + 'youthopps.github.io/discussions/categories/ideas';
+          const issues = github + 'data-pipeline/issues/new';
+          try {
+            for (const [width, height] of [[390, 844], [1440, 900]]) {
+              const page = await browser.newPage({viewport: {width, height}});
+              for (const path of ['/docs/contributing/', '/docs/trust/', '/contact/']) {
+                const response = await page.goto('http://127.0.0.1:8757' + path);
+                assert.equal(response.status(), 200);
+                assert.equal(await page.locator('a[href*="data-pipeline/discussions" i]').count(), 0);
+                await page.evaluate(() => {
+                  document.addEventListener('click', event => {
+                    event.preventDefault();
+                    window.chosenUrl = event.target.closest('a')?.href;
+                  }, true);
+                });
+                for (const target of [ideas, issues]) {
+                  const link = page.locator('a[href="' + target + '"]').first();
+                  await link.waitFor({state: 'visible', timeout: 5000});
+                  assert.ok((await link.innerText()).trim());
+                  await link.focus();
+                  await page.keyboard.press('Tab');
+                  await page.keyboard.press('Shift+Tab');
+                  assert.ok(await link.evaluate(el => el === document.activeElement));
+                  await page.keyboard.press('Enter');
+                  assert.equal(await page.evaluate(() => window.chosenUrl), target);
+                  console.log('PASS', path, width, height, await link.innerText(), target);
+                }
+              }
+              await page.close();
+            }
+          } finally {
+            await browser.close();
+          }
+          JS
