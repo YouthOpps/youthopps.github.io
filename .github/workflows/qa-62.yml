@@ -38,7 +38,6 @@ jobs:
           git diff --stat
           for file in docs/contributing.md docs/trust.md scripts/build.mjs; do echo "RESULT $file $(git hash-object "$file")"; done
           npm run check
-          python3 scripts/check-discovery.py --build dist
           python3 - <<'PY'
           from pathlib import Path
           for name in ['docs/contributing', 'docs/trust', 'contact']:
@@ -99,3 +98,6 @@ jobs:
             await browser.close();
           }
           JS
+      - name: Check discovery separately
+        working-directory: website
+        run: python3 scripts/check-discovery.py --build dist
