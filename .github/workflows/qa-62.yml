@@ -18,11 +18,12 @@ jobs:
                       links.add(dict(attrs).get('href', ''))
           for host in ['https://youthopps.org', 'https://320cfb2a.youthopps.pages.dev']:
               for page in ['/docs/contributing/', '/docs/trust/', '/contact/']:
-                  with urllib.request.urlopen(host + page, timeout=30) as reply:
-                      links = set()
-                      Links().feed(reply.read().decode())
-                      ok = 'https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas' in links and 'https://github.com/YouthOpps/data-pipeline/issues/new' in links and not any('data-pipeline/discussions' in x for x in links)
-                      print(host + page, reply.status, 'corrected', ok, flush=True)
-                      if host != 'https://youthopps.org':
-                          assert reply.status == 200 and ok
+                  import subprocess
+                  response = subprocess.run(['curl','-LsS','-o','/tmp/page','-w','%{http_code}',host+page],capture_output=True,check=True)
+                  links = set()
+                  Links().feed(open('/tmp/page').read())
+                  ok = 'https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas' in links and 'https://github.com/YouthOpps/data-pipeline/issues/new' in links and not any('data-pipeline/discussions' in x for x in links)
+                  print(host+page,response.stdout,'corrected',ok,flush=True)
+                  if host != 'https://youthopps.org':
+                      assert response.stdout == b'200' and ok
           PY
