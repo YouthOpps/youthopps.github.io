@@ -6,6 +6,35 @@ YouthOpp is an independent discovery index. Original publishers own their conten
 
 We link to and credit the source. We do not invent missing facts or copy full articles. Collection success means data was retrieved, not that applications are open. Failures and last successful collection times remain visible on source pages.
 
+## Source listing policy
+
+Anyone can [suggest a source in the Ideas section of GitHub Discussions](https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas).
+YouthOpp never charges for submission, review, integration or continued listing.
+Publishers cannot pay for priority or a higher ranking. We do not require
+advertising or a link back to YouthOpp.
+
+### Which sources do we consider?
+
+- **Primary sources** publish their own opportunities. Examples include universities offering scholarships and companies hiring interns.
+- **Secondary sources** bring together opportunities from other providers. Each listing must link directly to the original provider.
+
+If several sources list the same opportunity, we may give preference to the
+primary source.
+
+### How we review sources
+
+Opportunity details must be public, verifiable and free to read. Publishers
+may offer paid advice as long as readers can access all opportunity details
+without paying. We exclude misleading or fabricated listings. Automated
+collection must be permitted and technically feasible.
+
+We check whether the information is accurate, reliable, up to date and
+useful to readers. We also consider whether we can maintain the integration.
+
+A suggestion does not guarantee inclusion. Listing a source does not imply
+endorsement or a partnership. We may suspend or remove a source that no
+longer meets these criteria.
+
 ## Automated collection
 
 [YouthOppsBot](/bot/) explains our crawler identity, public opportunity
