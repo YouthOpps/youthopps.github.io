@@ -12,6 +12,10 @@
   "organizationDescription": "An independent open-source opportunity discovery project with a nonprofit purpose.",
   "repositoryUrl": "https://github.com/YouthOpps/youthopps.github.io",
   "organizationUrl": "https://github.com/YouthOpps",
+  "supporter": {
+    "name": "Tarsolution",
+    "url": "https://tarsolution.com/"
+  },
   "logoPath": "/assets/youthopp-icon-v1.png",
   "socialImagePath": "/assets/social-preview.png",
   "navigation": [
