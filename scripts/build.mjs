@@ -16,9 +16,11 @@ export const safeUrl=value=>{try{const u=new URL(value);return ['https:','http:'
 export const slug=value=>String(value??'').toLowerCase().replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
 export function paginate(records,size){return Array.from({length:Math.max(1,Math.ceil(records.length/size))},(_,i)=>records.slice(i*size,(i+1)*size));}
 export function sourceCollectionState(source){
- if(source.status==='success')return {label:'Success',tone:'active',note:'The latest data collection succeeded. Application availability is separate.'};
- if(source.status==='fail')return {label:'Fail',tone:'issue',note:'The latest collection failed. Last successful records remain available.'};
- return {label:'Unknown',tone:'neutral',note:'Collection status is not provided.'};
+ if(source.status==='success')return {status:'success',label:'Success',tone:'active',note:'The latest data collection succeeded. Application availability is separate.'};
+ const history=source.last_success_at?'Last successful records remain available.':'No successful collection is recorded yet.';
+ if(source.status==='fail'&&source.state==='blocked')return {status:'blocked',label:'Blocked',tone:'issue',note:`The publisher explicitly restricted access. ${history}`};
+ if(source.status==='fail')return {status:'fail',label:source.state==='failed'?'Failed':'Fail',tone:'issue',note:`The latest collection failed. ${history}`};
+ return {status:'unknown',label:'Unknown',tone:'neutral',note:'Collection status is not provided.'};
 }
 export function collectionTime(value){
  if(!value||!Number.isFinite(Date.parse(value)))return null;
@@ -191,7 +193,7 @@ function controls(items,isSources=false){
  const countries=[...new Set(items.map(r=>isSources?publisherCountry(r):recordPublisherCountry(r)).filter(Boolean))].sort();
  const select=(name,title,values)=>`<label>${title}<select name="${name}">${option('','All')}${values}</select></label>`;
  const countryOptions=countries.map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided');
- return `<form class="index-search" role="search"><label class="search-field">Search ${isSources?'sources':'opportunities'}<input name="q" type="search" placeholder="Search this collection…" autocomplete="off"></label>${select('country','Publisher country',countryOptions)}${isSources?select('status','Collection status',option('success','Success')+option('fail','Fail')):select('destination','Destination',[...new Set(items.flatMap(r=>r.host_countries))].sort().map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided'))}<button class="button" type="submit">Search</button>${isSources?'':`<details class="more-filters"><summary>More filters</summary><div>${select('category','Category',categories.map(c=>option(c,label(c))).join(''))}${select('source','Source',sources.filter(s=>items.some(r=>r.source===s.id)).map(s=>option(s.id,s.name)).join(''))}${select('eligible','Applicant country',[...new Set(items.flatMap(r=>r.eligible_countries))].sort().map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided'))}</div></details>`}<button type="reset" class="reset-filters">Clear filters</button></form><p class="search-note">Search covers this entire collection. Country of the publisher, destination and applicant eligibility are separate.</p><noscript><p class="notice">Enable JavaScript to search and filter. All listings and numbered pages remain available below.</p></noscript>`;
+ return `<form class="index-search" role="search"><label class="search-field">Search ${isSources?'sources':'opportunities'}<input name="q" type="search" placeholder="Search this collection…" autocomplete="off"></label>${select('country','Publisher country',countryOptions)}${isSources?select('status','Collection status',option('success','Success')+option('fail','Failed')+option('blocked','Blocked')):select('destination','Destination',[...new Set(items.flatMap(r=>r.host_countries))].sort().map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided'))}<button class="button" type="submit">Search</button>${isSources?'':`<details class="more-filters"><summary>More filters</summary><div>${select('category','Category',categories.map(c=>option(c,label(c))).join(''))}${select('source','Source',sources.filter(s=>items.some(r=>r.source===s.id)).map(s=>option(s.id,s.name)).join(''))}${select('eligible','Applicant country',[...new Set(items.flatMap(r=>r.eligible_countries))].sort().map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided'))}</div></details>`}<button type="reset" class="reset-filters">Clear filters</button></form><p class="search-note">Search covers this entire collection. Country of the publisher, destination and applicant eligibility are separate.</p><noscript><p class="notice">Enable JavaScript to search and filter. All listings and numbered pages remain available below.</p></noscript>`;
 }
 const indexedRecord = record => {
   const time = deadlineTime(record.deadline);
@@ -297,7 +299,7 @@ for(const country of [...publisherCountries,'unknown']){
  await listing(`/opportunities/from/${slug(country)}/`,country==='unknown'?'International / unspecified listings':`Listings from ${countryName(country)} publishers`,countryRecords);
  for(const category of categories)await listing(`/opportunities/${category}/from/${slug(country)}/`,`${label(category)} — ${country==='unknown'?'international publishers':countryName(country)+' publishers'}`,countryRecords.filter(r=>recordCategories(r).includes(category)));
 }
-await page('/collection/','Collection coverage','Measured source collection and extracted records.',`<section class="wrap section"><h1 class="page-title">Collection coverage</h1><p class="lede">${sources.filter(s=>s.status==='success').length} of ${catalog.sources.length} source collections succeeded. A reachable publisher page does not mean opportunity listings were extracted.</p><p>Website built: ${date(catalog.generated_at)} · <a href="/sources/">Source directory</a></p><div class="table-scroll"><table><thead><tr><th>Source</th><th>Collection</th><th>Opportunity / programme records</th><th>Unclassified records</th><th>Latest error</th></tr></thead><tbody>${sources.map(source=>{const items=records.filter(r=>r.source===(source.source||source.id));return `<tr><td>${e(source.name)}</td><td>${e(source.status||'unknown')}</td><td>${items.filter(r=>r.kind&&r.kind!=='unknown').length}</td><td>${items.filter(r=>!r.kind||r.kind==='unknown').length}</td><td>${e(source.error||'')}</td></tr>`;}).join('')}</tbody></table></div></section>`);
+await page('/collection/','Collection coverage','Measured source collection and extracted records.',`<section class="wrap section"><h1 class="page-title">Collection coverage</h1><p class="lede">${sources.filter(s=>s.status==='success').length} of ${catalog.sources.length} published sources report a successful latest collection. ${sources.filter(s=>sourceCollectionState(s).status==='fail').length} failed; ${sources.filter(s=>sourceCollectionState(s).status==='blocked').length} blocked. A reachable publisher page does not mean opportunity listings were extracted.</p><p>Website built: ${date(catalog.generated_at)} · <a href="/sources/">Source directory</a></p><div class="table-scroll"><table><thead><tr><th>Source</th><th>Collection</th><th>Opportunity / programme records</th><th>Unclassified records</th><th>Latest error</th></tr></thead><tbody>${sources.map(source=>{const items=records.filter(r=>r.source===(source.source||source.id));const state=sourceCollectionState(source);return `<tr><td><a href="/sources/publisher/${slug(source.id)}/">${e(source.name)}</a></td><td><span class="source-status ${state.tone}">${e(state.label)}</span></td><td>${items.filter(r=>r.kind&&r.kind!=='unknown').length}</td><td>${items.filter(r=>!r.kind||r.kind==='unknown').length}</td><td>${e(source.error||'')}</td></tr>`;}).join('')}</tbody></table></div></section>`);
 
 for(const r of records)await page(`/opportunity/${slug(r.id)}/`,r.title,detailDescription(r),`<section class="wrap section narrow${expiredClass(r)}"${expiry(r)}><a class="text-link" href="/opportunities/">← Back to opportunities</a><p class="eyebrow">${e(label(r.category||'other'))}</p><h1 class="page-title" lang="${e(r.language||'und')}">${e(r.title)}</h1><p class="lede" lang="${e(r.summary_language||r.language||'und')}">${e(r.summary)}</p>${kindNotice(r)}<dl class="detail-grid"><dt>Destination</dt><dd>${(r.host_countries||[]).length?e(r.host_countries.map(countryName).join(', ')):'Not provided'}</dd><dt>Who may apply</dt><dd>${(r.eligible_countries||[]).length?e(r.eligible_countries.map(countryName).join(', ')):'Not provided — check the source'}</dd><dt>Deadline</dt><dd>${deadline(r)}</dd><dt>Published</dt><dd>${date(r.published_at)}</dd><dt>Last checked</dt><dd>${date(r.last_checked_at)}</dd><dt>Publisher</dt><dd>${e(sourceName(r))}</dd></dl>${sourceAttribution(recordSource(r))}<a class="button" href="${e(safeUrl(r.url))}">${e(detailAction(r))}</a><p class="notice">This is a discovery record. A recent collection does not guarantee that applications remain open. Confirm all information with the publisher.</p></section>`);
 const metadataValue=value=>{
@@ -313,7 +315,7 @@ const sourceCard=s=>{
 };
 async function sourceListing(base,title,items){
  items=[...items].sort(sourceAlphabetic);
- const index=await indexFile(items.map(s=>({html:sourceCard(s),search:JSON.stringify(s),country:publisherCountry(s)||'unknown',status:s.status})));
+ const index=await indexFile(items.map(s=>({html:sourceCard(s),search:JSON.stringify(s),country:publisherCountry(s)||'unknown',status:sourceCollectionState(s).status})));
  const chunks=paginate(items,config.pageSize);
  for(let i=0;i<chunks.length;i++)await page(i===0?base:`${base}page/${i+1}/`,title,'Explore original publishers by their country.',`<section class="wrap section"><p class="eyebrow">FOLLOW THE ORIGINAL</p><h1 class="page-title">${e(title)}</h1><p class="lede">Original publishers, their public information and collection results. A successful collection does not mean applications are open.</p><nav class="publisher-countries" aria-label="Publisher countries"><a href="/sources/">All sources</a>${directoryCountryLinks}<a href="/sources/countries/international/">International / unspecified</a></nav><div ${collectionAttrs(base,index,i)}>${controls(items,true)}${resultsStatus(items.length,i,chunks.length)}<div class="source-grid collection-results">${chunks[i].map(sourceCard).join('')}</div><nav class="pagination" aria-label="Source pages">${pagination(chunks.length,i,base)}</nav></div><p>Publishers can <a href="/docs/trust/#source-removal">request removal or correction</a>.</p></section>`);
 }
@@ -338,7 +340,7 @@ for (const source of sources) {
       browseRecords.filter(record => record.source === source.id),
       sourceCard(source) + indexedSourcePages(pages));
 }
-await page('/contact/','Contact','How to contact and collaborate with YouthOpp.',`<section class="wrap section narrow"><p class="eyebrow">CONTACT & SUPPORT</p><h1 class="page-title">Start in public when you can.</h1><p class="lede">GitHub is our primary communication channel so questions, decisions and improvements stay visible and reusable.</p><div class="prose"><h2>youthopps.org</h2><p>For the site, search, design and documentation: <a href="https://github.com/YouthOpps/youthopps.github.io/discussions">Discussions — questions and ideas</a> · <a href="https://github.com/YouthOpps/youthopps.github.io/issues/new">Report a site bug</a>.</p><h2>data-pipeline</h2><p><a href="https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas">Suggest a source or ask about data collection</a> · <a href="https://github.com/YouthOpps/data-pipeline/issues/new">Report an adapter or collection bug, propose an improvement or correct data</a>.</p><h2>Email</h2><p>When GitHub is not suitable, especially for private or sensitive communication, email <a href="mailto:contact@youthopps.org">contact@youthopps.org</a>.</p><p>Do not publish personal, confidential or sensitive information in Discussions or Issues.</p></div></section>`);
+await page('/contact/','Contact','How to contact and collaborate with YouthOpp.',`<section class="wrap section narrow"><p class="eyebrow">CONTACT & SUPPORT</p><h1 class="page-title">Start in public when you can.</h1><p class="lede">GitHub is our primary communication channel so questions, decisions and improvements stay visible and reusable.</p><div class="prose"><h2>youthopps.org</h2><p>For the site, search, design and documentation: <a href="https://github.com/YouthOpps/youthopps.github.io/discussions">Discussions — questions and ideas</a> · <a href="https://github.com/YouthOpps/youthopps.github.io/issues/new">Report a site bug</a>.</p><h2>data-pipeline</h2><p><a href="https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas">Suggest a source or ask about data collection</a> · <a href="https://github.com/YouthOpps/data-pipeline/issues/new">Report an adapter or collection bug, propose an improvement or correct data</a>.</p><p>If you publish your own opportunities, <a href="/docs/contributing/#integrate-your-own-website">contribute a source integration</a> using your public API, feed or website.</p><h2>Email</h2><p>When GitHub is not suitable, especially for private or sensitive communication, email <a href="mailto:contact@youthopps.org">contact@youthopps.org</a>.</p><p>Do not publish personal, confidential or sensitive information in Discussions or Issues.</p></div></section>`);
 await page('/bot/', 'YouthOppsBot',
     'How YouthOppsBot indexes public opportunities and how to contact us.',
     `<section class="wrap section narrow">
@@ -351,25 +353,32 @@ await page('/bot/', 'YouthOppsBot',
         <h2>What we index</h2>
         <p>We collect factual information about scholarships, programmes,
           internships and other early-career opportunities from public pages
-          and feeds. We credit and link to original publishers. Publishers
+          and structured data. We credit and link to original publishers. Publishers
           remain the authority for eligibility, deadlines and applications;
           we do not reproduce full articles.</p>
         <h2>Identify our requests</h2>
         <p>Our crawler uses this HTTP User-Agent:</p>
         <pre><code>YouthOppsBot/1.0 (+https://youthopps.org/bot/)</code></pre>
         <h2>How we collect</h2>
-        <p>We review robots.txt and applicable source terms before integrating
-          a source. Collection uses public routes and respects access refusals;
-          it does not bypass authentication or access restrictions.</p>
-        <p>Our collection policy requires each adapter to space publisher
-          requests at least six seconds apart and allow no more than ten
-          request starts in any rolling minute.
-          Stricter source limits take priority. Publisher-wide request budgets
-          are shared where required.</p>
-        <p>We back off after rate limits and temporary errors, honor applicable
-          Retry-After instructions, and stop when access is refused or a
-          source requires permission. Collection status and the last successful
-          update are available on our <a href="/sources/">source pages</a>.</p>
+        <p>Each collection run checks HTTP access and robots.txt before
+          reading the source. A missing robots.txt or no applicable denial
+          allows collection. We respect explicit access restrictions and do
+          not bypass authentication or human verification.</p>
+        <p>We prefer free public APIs, RSS or Atom feeds, XML and sitemaps.
+          When necessary, we read the public data used by the website or its
+          HTML. We follow relevant listing pages to collect older calls that
+          remain current, then format and publish the complete result.</p>
+        <p>Usable publisher rate-limit headers take priority over the default
+          request budget. Without such instructions, our default policy allows
+          at most five requests in a rolling minute, at least 12.2 seconds
+          after each response completes and at least 30 seconds between
+          inventory page requests after completion. This includes redirects
+          and retries in the publisher request budget.</p>
+        <p>We honor Retry-After and applicable rate restrictions. We stop
+          when access is explicitly refused. Technical failures are reported
+          separately from blocked access. Collection status and the last successful
+          update are available on our <a href="/sources/">source pages</a>.
+          See the <a href="/docs/architecture/">collection process</a>.</p>
         <h2>Questions, corrections and removal</h2>
         <p>Email <a href="mailto:contact@youthopps.org">contact@youthopps.org</a>
           for crawler questions, private concerns, or requests to correct or
@@ -395,9 +404,10 @@ await page('/about/', 'About YouthOpp',
         young people. It covers scholarships, internships, fellowships, volunteering,
         training and jobs from publishers in Europe and beyond.</p>
       <p>Source adapters collect factual details into a versioned catalog. The
-        website validates the published records and shows collection dates and failures
-        in the <a href="/sources/">source directory</a>. Past-deadline records stay
-        in the index with an expired label. Missing deadlines and eligibility remain
+        website validates the published records and shows collection dates, failures
+        and blocked access in the <a href="/sources/">source directory</a>.
+        Past-deadline records still in the latest snapshot have an expired label;
+        migrated sources remove them on a successful refresh. Missing deadlines and eligibility remain
         unknown. Follow the original listing for current application conditions.</p>
       <p>See the <a href="/docs/architecture/">collection and publication process</a>,
         <a href="/contact/">report inaccurate information</a> or

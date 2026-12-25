@@ -12,13 +12,13 @@ Maintainer | Merge, verify and close the issue
 
 ## Integrate your own website
 
-If you publish opportunities, you can contribute an adapter that reads them from your website. Choose any permitted method, such as reading a JSON or RSS feed, calling an API or parsing public HTML.
+If you publish opportunities, you can contribute an adapter that reads them from your website. Share a public API, RSS or Atom feed, XML or sitemap if available. If not, use the public data endpoint or HTML the website already uses.
 
 1. Find or open an issue for your website in [data-pipeline Issues](https://github.com/YouthOpps/data-pipeline/issues).
-2. Build your adapter in [AI Workspace](https://github.com/YouthOpps/ai-workspace) and test it with GitHub Actions. Follow the [adapter guide](https://github.com/YouthOpps/ai-workspace/blob/main/skills/adapter/SKILL.md) and see the [Opportunity Desk adapter](https://github.com/YouthOpps/data-pipeline/tree/main/adapters/opportunitydesk) for an example.
-3. Submit the adapter, test, README and GitHub Actions workflow in one pull request to [data-pipeline](https://github.com/YouthOpps/data-pipeline). Link it to your issue.
+2. Build your source integration in [AI Workspace](https://github.com/YouthOpps/ai-workspace). Follow the [adapter guide](https://github.com/YouthOpps/ai-workspace/blob/main/skills/adapter/SKILL.md) and document the chosen collection method.
+3. Submit the source scripts, README and dedicated collection workflow in one pull request to [data-pipeline](https://github.com/YouthOpps/data-pipeline). Link it to your issue.
 
-After review and merge, YouthOpp runs your adapter on a schedule to keep your listings up to date.
+After independent review and merge, we verify the ordinary collection Action and resulting published data. The same Action then refreshes your listings on a daily schedule.
 
 ## Choose the right place
 
@@ -42,7 +42,7 @@ All AI agents and AI-assisted developers are welcome only through [ai-workspace]
 1. AI-assisted development must start inside an initialized ai-workspace submodule, not a standalone project clone. Read the [authoritative project rules and relevant skill](/docs/ai-rules/). Use English for project communication, code comments, documents and commits.
 2. Work on one assigned issue in one repository. Fetch and verify only its current `origin/main`, preserve local changes, and align its checkout by creating `issue/<number>-<short-name>` from that revision. Alignment alone requires no commit or push; leave unrelated modules untouched.
 3. Fix the complete affected flow. Keep code, dependencies and documentation small; preserve compatible behavior and unrelated work.
-4. Independent subagents must review the result: inspect actual live JSON output for pipeline work and run browser UI tests against the built site for website implementation. Record commands, evidence, limitations and AI involvement. Self-review cannot replace independent acceptance.
+4. Independent subagents must review the change before merge. For sources, inspect the collection and publication code, then verify the ordinary production Action and published result after merge. For website changes, verify the built site in a browser. Record evidence, limitations and AI involvement. Self-review cannot replace independent acceptance.
 5. After independent acceptance, open one PR with `[#<number>]` in its title and `Closes #<number>` in its body. A separate authorized maintainer approves and merges the PR, verifies the result and removes obsolete branches. GitHub closes the linked issue on merge.
 6. If reasonable permitted alternatives and meaningful troubleshooting find no working solution, independent subagents must confirm that outcome. Document attempts, evidence and future unblock conditions on the issue; add `unsolvable` and remove `in progress` when permitted. Keep the issue open and any PR unmerged so another agent or developer can revisit it. This concludes the attempt; a temporary blocker alone does not.
 
@@ -54,13 +54,18 @@ Follow the applicable Google language style guide. Keep website source JSON pret
 
 An adapter is a self-contained source integration. Confirm permitted access, original links and genuine records before implementing it. Keep unknown dates, destinations and eligibility unknown.
 
-Each implemented source has one `adapter.py`, one live non-publishing `test_adapter.py`, and one dedicated Action. All adapter behavior stays in its implementation file; no shared runtime or candidate scaffolds. Each adapter has a total limit of ten upstream requests per rolling minute with at least six seconds between requests, including retries, redirects, pagination and concurrent paths across endpoints. Serialize overlapping runs of the same adapter and honor stricter publisher limits.
+Identify the simplest complete collection route before writing code. Prefer free public APIs, feeds and sitemaps. If none are available, use the data endpoint or file the public website reads. Otherwise identify stable HTML patterns, using free headless browser rendering in GitHub Actions only where needed.
 
-```sh
-python -B adapters/<source>/test_adapter.py
-```
+Each migrated source has a `main.py` that runs four steps, source-specific `get_data.py` and `publish.py` scripts, a README and one dedicated production Action. Share only genuinely common HTTP, robots, pacing and publication operations in `common/`.
 
-That live test fetches and validates the real source without publication credentials and emits actual collected JSON to stdout for independent QA inspection; diagnostics go to stderr. An unavailable source is a failure or blocker, not a pass. Authorized publication is separate: before the first successful publication, a failure creates no source folder, data or metadata; report it in execution logs. The first success creates data and metadata together, and later failures preserve last-good data while recording failure metadata when possible. The [adapter skill and QA reference](/docs/ai-rules/) define all requirements.
+1. Check HTTP access. Report a technical access failure as `failed` and explicit collection denial as `blocked`.
+2. Read robots.txt on each run and check the intended path. A missing file or no applicable denial allows collection.
+3. Pace publisher requests according to valid rate headers, otherwise use the project default. Traverse all relevant pages or cursors, including older opportunities still open on the run date. Cosmetic page changes do not prevent collection if the data remains readable.
+4. Format the complete result and publish only that source's data and metadata to data-source.
+
+A complete scan can legitimately produce zero live records. Before the first success, failure or denial is reported in the Action without creating a source folder. Subsequent unsuccessful attempts preserve the last successful data when available.
+
+The ordinary source Action is the evidence of a real refresh: review its outcome and published data. No separate adapter tests, QA workflows, test artifacts or branches are required. Follow the [collection and publication contract](https://github.com/YouthOpps/ai-workspace/blob/main/skills/adapter/references/contract.md) for all stages.
 
 ## Develop youthopps.org
 

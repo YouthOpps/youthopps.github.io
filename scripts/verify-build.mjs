@@ -35,7 +35,10 @@ for(const country of [...new Set(report.records.filter(r=>r.kind!=='unknown').ma
 console.log(JSON.stringify({records:records.length,routes:report.routes.length,countryCollections:'verified',generated_at:report.generated_at,
  deadlines,sourceFreshness: {
    sources: catalog.sources.length,
-   failed: catalog.sources.filter(source => source.status === 'fail').length,
+   failed: catalog.sources.filter(source =>
+     source.status === 'fail' && source.state !== 'blocked').length,
+   blocked: catalog.sources.filter(source =>
+     source.status === 'fail' && source.state === 'blocked').length,
    missingSuccessTimestamp: catalog.sources.filter(source => !source.last_success_at).length,
    successOlderThanWeek: catalog.sources.filter(source =>
      Date.parse(source.last_success_at) < builtAt - 7 * 86400000).length,

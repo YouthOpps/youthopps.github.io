@@ -4,7 +4,7 @@ YouthOpp is an independent discovery index. Original publishers own their conten
 
 ## Information you can trust
 
-We link to and credit the source. We do not invent missing facts or copy full articles. Collection success means data was retrieved, not that applications are open. Failures and last successful collection times remain visible on source pages.
+We link to and credit the source. We do not invent missing facts or copy full articles. Collection success means data was retrieved, not that applications are open. Failures, explicit access refusals and last successful collection times remain visible on published source pages. If collection fails or is refused, we retain the last successful snapshot rather than treating an incomplete scan as a successful update.
 
 ## Source listing policy
 
@@ -26,7 +26,7 @@ primary source.
 Opportunity details must be public, verifiable and free to read. Publishers
 may offer paid advice as long as readers can access all opportunity details
 without paying. We exclude misleading or fabricated listings. Automated
-collection must be permitted and technically feasible.
+collection uses public routes and respects applicable publisher restrictions.
 
 We check whether the information is accurate, reliable, up to date and
 useful to readers. We also consider whether we can maintain the integration.
@@ -39,6 +39,11 @@ longer meets these criteria.
 
 [YouthOppsBot](/bot/) explains our crawler identity, public opportunity
 indexing, source access checks, request limits and publisher contact options.
+We prefer free public APIs, feeds and other structured publisher data, using
+public website endpoints or HTML where necessary. We check robots.txt on each
+run, honoring explicit restrictions and publisher rate-limit instructions.
+Missing robots.txt or no applicable denial permits collection. Technical
+errors are reported separately from blocked access.
 The project is individually run and is not a registered nonprofit organization.
 
 ## Privacy
@@ -64,7 +69,7 @@ Publishers and affected people can request correction or removal of one link or 
 Follow [YouthOpp on LinkedIn](https://www.linkedin.com/company/youthopps) for project updates. The footer links to LinkedIn without embedding its widgets or loading its scripts.
 
 - **youthopps.org:** [Discussions](https://github.com/YouthOpps/youthopps.github.io/discussions) for questions; [Issues](https://github.com/YouthOpps/youthopps.github.io/issues/new) for site bugs or removal requests.
-- **data-pipeline:** Use [Ideas](https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas) for source suggestions and collection questions. Use [Issues](https://github.com/YouthOpps/data-pipeline/issues/new) for adapter or collection bugs, improvements and data corrections.
+- **data-pipeline:** Use [Ideas](https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas) for source suggestions and collection questions. Use [Issues](https://github.com/YouthOpps/data-pipeline/issues/new) for adapter or collection bugs, improvements and data corrections. Publishers can also [contribute their own source integration](/docs/contributing/#integrate-your-own-website).
 - **Private or sensitive matters:** [contact@youthopps.org](mailto:contact@youthopps.org). Do not post them publicly.
 
 For accessibility problems, include the page, device and steps to reproduce. We aim for clear controls, keyboard access and readable layouts; we do not claim a complete accessibility certification.

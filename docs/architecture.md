@@ -15,20 +15,38 @@ Cloudflare Pages | Serve the website to readers
 
 | Repository | Responsibility | Main files |
 | --- | --- | --- |
-| [data-pipeline](https://github.com/YouthOpps/data-pipeline) | Retrieve, validate and publish each source | `adapters/<source>/adapter.py`, `test_adapter.py`, one Action per adapter |
+| [data-pipeline](https://github.com/YouthOpps/data-pipeline) | Retrieve, validate and publish each source | `adapters/<source>/{main,get_data,publish}.py`, shared `common/` scripts, one Action per source |
 | [data-source](https://github.com/YouthOpps/data-source) | Store published data; no collection code or Actions | `datas/<source>/data.json` and `metadata.json` |
 | [youthopps.org](https://github.com/YouthOpps/youthopps.github.io) | Present data, source information and these guides | `scripts/`, `assets/`, `docs/`, `site.config.json` |
 | [ai-workspace](https://github.com/YouthOpps/ai-workspace) | Coordinate development; not a fourth runtime service | `AGENTS.md`, `docs/WORKFLOW.md`, `skills/`, repository submodules |
+
+## Source collection in four steps
+
+Migrated sources run a single main script that coordinates independent stages:
+
+| Step | Responsibility |
+| --- | --- |
+| HTTP access | Check access using a paced robots request; an explicit denial blocks collection and a persistent technical error fails it. |
+| Robots | Check each intended route. A missing file or no applicable denial allows collection. |
+| Pacing and retrieval | Honor usable publisher rate-limit headers or the project defaults; use the simplest free public collection method and scan all relevant pages, including older still-current opportunities. |
+| Format and publish | Preserve genuine facts and stable IDs, exclude closed or expired calls, and atomically publish the complete snapshot for this source. |
+
+Public APIs, RSS or Atom feeds, XML and sitemaps take priority. If unavailable, read the public data endpoint or file used by the website, then use HTML patterns or browser rendering when needed. A readable page is not blocked simply because its appearance or record count changed.
+
+Source-specific endpoints, pagination, field mapping and date interpretation live beside the source. Genuinely common transport and publication routines live in `common/`. Existing single-file adapters are replaced source by source. See the [source collection contract](https://github.com/YouthOpps/ai-workspace/blob/main/skills/adapter/references/contract.md).
 
 ## One source, two files
 
 `data.json` holds the last successfully validated records. `metadata.json` identifies the source and reports status, explanation, attempt/success times, errors and available publisher information.
 
-| Collection outcome | Published result |
-| --- | --- |
-| Success | Replace that source's records and record `success` with a new success time |
-| Failure after a success | Keep last-good records and success time; record `fail` and a sanitized explanation |
-| First attempt fails | Do not create an empty published source |
+| Collection state | Compatible status | Published result |
+| --- | --- | --- |
+| `success` | `success` | Replace that source's records, including a valid empty result, and update the success time |
+| `failed` | `fail` | Preserve last-good records and success time; report the failed step |
+| `blocked` | `fail` | Preserve last-good records and success time; report the explicit refusal |
+| Failure or refusal before the first success | No published metadata | Report it in GitHub Actions; do not create an empty published source |
+
+Legacy metadata containing only `status` remains readable. Source pages display the detailed state when available.
 
 Only authorized pipeline publication writes data-source; exceptional manual recovery belongs to administrators. Website development never edits published data.
 
@@ -36,7 +54,7 @@ If publication or durable error reporting fails, the run fails explicitly; it mu
 
 ## Automation
 
-Each source Action runs only its own adapter with `--publish`. All source workflows have one daily schedule at different fixed UTC times selected randomly within a staggered timetable. Main-merge and manual triggers remain available; disabled access holds remain disabled. Live adapter tests do not publish and are not run by Actions.
+Each source has one production Action with a staggered daily UTC schedule, scoped source-change trigger and manual dispatch. The Action runs that source’s collection and publication scripts, and provides the operational evidence for a successful, failed or blocked refresh. Review the real Action result and published snapshot; separate adapter test workflows and test artifacts are not used in the migrated collection process.
 
 ```flow
 caption: Refreshing youthopps.org is separate from source collection
@@ -52,7 +70,7 @@ If the data revision is unchanged, no refresh commit is made. Scheduled jobs can
 
 Every build reads one selected `datas/` snapshot, validates it, and creates static pages and collection search indexes in `dist/`. Missing or malformed required input fails. No upstream aggregate catalog or application server is needed.
 
-Search and combined filters cover the whole selected collection before pagination. Publisher country, destination and applicant eligibility are separate. Public source names use the pipeline-provided `display_name`, containing only the concise institution name. Older metadata retains the official website domain without www as its fallback, or a provided name when no website is available. External website links retain their domain labels; full attribution remains separate. Opportunity source cells stack institution and website on separate lines. The institution links to the internal publisher detail page; the website links to the original official site; publisher country remains available through the country filters. A leading website name is omitted from the institution label to avoid duplication. Missing institution or website information is explicitly identified. Full disclosures remain on detail pages. Unexpired dated records sort by nearest deadline first, followed by unknown deadlines, then expired records in deadline order. Equal deadlines use record IDs for stable ties. Build output and browser search use the same ordering before pagination; the homepage preview also refreshes from the full collection. Expiry and ordering refresh on load, every 30 seconds and when returning to the tab. Expired records remain visible and are grey in generated HTML, including without JavaScript; browser refreshes keep that styling current. Timestamp deadlines display the full UTC date and closing time, including nonzero milliseconds, after converting the supplied offset; this is the same instant used for expiry. Date-only deadlines preserve the original calendar-date label and explicitly say that the closing time is not provided. When no timezone-bearing closing instant is supplied, expiry conservatively waits through the end of that date in UTC-12 (Anywhere on Earth); this is an uncertainty bound, not a claim about the publisher timezone or whether applications remain open. Explicit timezone-bearing timestamps retain their exact closing instant. A displayed academic year or project period is not an application deadline. Static browsing works without JavaScript; search and live expiry need it.
+Search and combined filters cover the whole selected collection before pagination. Publisher country, destination and applicant eligibility are separate. Public source names use the pipeline-provided `display_name`, containing only the concise institution name. Older metadata retains the official website domain without www as its fallback, or a provided name when no website is available. External website links retain their domain labels; full attribution remains separate. Opportunity source cells stack institution and website on separate lines. The institution links to the internal publisher detail page; the website links to the original official site; publisher country remains available through the country filters. A leading website name is omitted from the institution label to avoid duplication. Missing institution or website information is explicitly identified. Full disclosures remain on detail pages. Unexpired dated records sort by nearest deadline first, followed by unknown deadlines, then expired records in deadline order. Equal deadlines use record IDs for stable ties. Build output and browser search use the same ordering before pagination; the homepage preview also refreshes from the full collection. Expiry and ordering refresh on load, every 30 seconds and when returning to the tab. Expired records still present in the selected snapshot remain visible and are grey in generated HTML, including without JavaScript; browser refreshes keep that styling current. Migrated sources exclude expired and closed calls on their next complete successful refresh. Timestamp deadlines display the full UTC date and closing time, including nonzero milliseconds, after converting the supplied offset; this is the same instant used for expiry. Date-only deadlines preserve the original calendar-date label and explicitly say that the closing time is not provided. When no timezone-bearing closing instant is supplied, expiry conservatively waits through the end of that date in UTC-12 (Anywhere on Earth); this is an uncertainty bound, not a claim about the publisher timezone or whether applications remain open. Explicit timezone-bearing timestamps retain their exact closing instant. A displayed academic year or project period is not an application deadline. Static browsing works without JavaScript; search and live expiry need it.
 
 Expiry labels contain text only for deadlines that have passed. Generated details, listings and search-result HTML use the build clock, so text readers do not mistake hidden labels for expired opportunities. Browser refreshes update both label text and visibility from the current clock, including when returning to a tab. Unknown deadlines keep an empty label. Ordinary detail links say “View original opportunity” rather than inviting an application: neither a future nor a missing deadline establishes that applications are open. Programme and institutional information retain their specific original-source actions. Catalogue counts include retained expired records and do not claim a count of open applications.
 

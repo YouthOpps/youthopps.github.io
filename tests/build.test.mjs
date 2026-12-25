@@ -53,12 +53,14 @@ test('project identity, catalog breadcrumbs and social metadata use the configur
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
-test('failed source without last-good collection remains distinct from successful source',async()=>{
+test('blocked, failed and legacy source states remain distinct from successful collection',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'youthopp-source-health-'));const input=path.join(dir,'datas');const out=path.join(dir,'site');
  try{
   await writeSources(input,{opportunities:[],sources:[
    {source:'manual-fixture',name:'Recent manual candidate',website_url:'https://example.org/manual',status:'fail',last_checked_at:'2026-10-04T18:00:00Z'},
-   {source:'connected-fixture',name:'Connected source fixture',website_url:'https://example.org/connected',status:'success',last_success_at:'2026-10-03T18:00:00Z',last_checked_at:'2026-10-04T18:00:00Z'}
+   {source:'connected-fixture',name:'Connected source fixture',website_url:'https://example.org/connected',status:'success',state:'success',last_success_at:'2026-10-03T18:00:00Z',last_checked_at:'2026-10-04T18:00:00Z'},
+   {source:'blocked-fixture',name:'Blocked publisher',website_url:'https://example.org/blocked',status:'fail',state:'blocked',last_success_at:'2026-10-01T18:00:00Z'},
+   {source:'failed-fixture',name:'Failed publisher',website_url:'https://example.org/failed',status:'fail',state:'failed'}
   ]});
   await build({input,out});
   const html=await fs.readFile(path.join(out,'sources/index.html'),'utf8');
@@ -70,6 +72,16 @@ test('failed source without last-good collection remains distinct from successfu
   const connected=cards.find(card=>card.includes('href="/sources/publisher/connected-fixture/"'));
   assert.ok(connected.includes('2026-10-03 18:00 UTC'));assert.ok(connected.includes('source-status active'));
   assert.ok(connected.includes('2026-10-04T18:00:00Z'));
+  const blocked=cards.find(card=>card.includes('href="/sources/publisher/blocked-fixture/"'));
+  assert.ok(blocked.includes('source-status issue">Blocked'));
+  assert.ok(blocked.includes('Last successful records remain available.'));
+  assert.ok(blocked.includes('2026-10-01 18:00 UTC'));
+  const failed=cards.find(card=>card.includes('href="/sources/publisher/failed-fixture/"'));
+  assert.ok(failed.includes('source-status issue">Failed'));
+  assert.ok(html.includes('value="blocked">Blocked'));
+  const coverage=await fs.readFile(path.join(out,'collection/index.html'),'utf8');
+  assert.ok(coverage.includes('1 of 4 published sources report a successful latest collection. 2 failed; 1 blocked.'));
+  assert.ok(coverage.includes('href="/sources/publisher/blocked-fixture/"'));
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
@@ -265,7 +277,7 @@ test('five guides link authoritative rules and keep removal links accessible',as
   for (const file of ['AGENTS.md', 'docs/WORKFLOW.md',
     'skills/website/SKILL.md', 'skills/adapter/SKILL.md',
     'skills/adapter/references/development.md',
-    'skills/adapter/references/testing.md']) {
+    'skills/adapter/references/contract.md']) {
     assert.ok(rules.includes(
         `href="https://github.com/YouthOpps/ai-workspace/blob/main/${file}"`));
   }
