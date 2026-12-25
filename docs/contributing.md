@@ -12,7 +12,7 @@ Maintainer | Merge, verify and close the issue
 
 ## Choose the right place
 
-- **Source suggestions and collection questions** go to website Discussions under Ideas.
+- **Source suggestions and collection questions** go to website Discussions under Ideas. Read our [source listing policy](/docs/trust/#source-listing-policy) to see which sources we consider.
 - **Adapter and collection bugs or improvements** go to data-pipeline Issues.
 - **Search, design, accessibility or documentation:** youthopps.org.
 - **AI rules or skills:** ai-workspace.
