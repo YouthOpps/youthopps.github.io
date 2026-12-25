@@ -38,6 +38,9 @@ test('project identity, catalog breadcrumbs and social metadata use the configur
   const project=graph.find(n=>n['@type']==='Organization');const website=graph.find(n=>n['@type']==='WebSite');
   assert.equal(project.url,'https://example.org/project/');assert.equal(website.publisher['@id'],project['@id']);
   assert.equal(project.nonprofitStatus,undefined);
+  const footer = html.match(/<footer>([\s\S]*?)<\/footer>/)[1];
+  assert.ok(footer.includes('Supported by <a href="https://tarsolution.com/">Tarsolution</a>'));
+  assert.ok(footer.includes('Independent index of factual links.'));
   const breadcrumbs=graph.find(n=>n['@type']==='BreadcrumbList').itemListElement;
   assert.deepEqual(breadcrumbs.map(n=>n.name),['Home','Opportunities','Scholarships','Scholarships — location not provided']);
   assert.deepEqual(breadcrumbs.map(n=>n.position),[1,2,3,4]);
