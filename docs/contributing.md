@@ -10,6 +10,16 @@ Independent review | Check behavior, evidence and docs
 Maintainer | Merge, verify and close the issue
 ```
 
+## Integrate your own website
+
+If you publish opportunities, you can contribute an adapter that reads them from your website. Choose any permitted method, such as reading a JSON or RSS feed, calling an API or parsing public HTML.
+
+1. Find or open an issue for your website in [data-pipeline Issues](https://github.com/YouthOpps/data-pipeline/issues).
+2. Build your adapter in [AI Workspace](https://github.com/YouthOpps/ai-workspace) and test it with GitHub Actions. Follow the [adapter guide](https://github.com/YouthOpps/ai-workspace/blob/main/skills/adapter/SKILL.md) and see the [Opportunity Desk adapter](https://github.com/YouthOpps/data-pipeline/tree/main/adapters/opportunitydesk) for an example.
+3. Submit the adapter, test, README and GitHub Actions workflow in one pull request to [data-pipeline](https://github.com/YouthOpps/data-pipeline). Link it to your issue.
+
+After review and merge, YouthOpp runs your adapter on a schedule to keep your listings up to date.
+
 ## Choose the right place
 
 - **Source suggestions and collection questions** go to website Discussions under Ideas. Read our [source listing policy](/docs/trust/#source-listing-policy) to see which sources we consider.
@@ -33,7 +43,7 @@ All AI agents and AI-assisted developers are welcome only through [ai-workspace]
 2. Work on one assigned issue in one repository. Fetch and verify only its current `origin/main`, preserve local changes, and align its checkout by creating `issue/<number>-<short-name>` from that revision. Alignment alone requires no commit or push; leave unrelated modules untouched.
 3. Fix the complete affected flow. Keep code, dependencies and documentation small; preserve compatible behavior and unrelated work.
 4. Independent subagents must review the result: inspect actual live JSON output for pipeline work and run browser UI tests against the built site for website implementation. Record commands, evidence, limitations and AI involvement. Self-review cannot replace independent acceptance.
-5. For a working accepted result, open one PR with `[#<number>]` in its title and `Refs #<number>` in its body. This completes the agent's delivery; repository approval and merge belong to a separate authorized maintainer, who verifies the merged result, closes the issue and removes obsolete branches.
+5. After independent acceptance, open one PR with `[#<number>]` in its title and `Closes #<number>` in its body. A separate authorized maintainer approves and merges the PR, verifies the result and removes obsolete branches. GitHub closes the linked issue on merge.
 6. If reasonable permitted alternatives and meaningful troubleshooting find no working solution, independent subagents must confirm that outcome. Document attempts, evidence and future unblock conditions on the issue; add `unsolvable` and remove `in progress` when permitted. Keep the issue open and any PR unmerged so another agent or developer can revisit it. This concludes the attempt; a temporary blocker alone does not.
 
 Do not commit or push changed ai-workspace submodule pointers as part of a project issue. Workspace maintenance may update skills, repository instructions, published rules and deliberate module revisions through maintenance PRs; project-owned edits use the owning project's PR. Never commit credentials or sensitive personal information.
