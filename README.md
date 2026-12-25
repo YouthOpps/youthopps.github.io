@@ -15,7 +15,7 @@ Every build reads `data-source/datas/<source-id>/{data,metadata}.json`; set `DAT
 
 Architecture, design, contribution and deployment guidance lives in [five short guides](docs/start-here.md). Configure branding, domain and optional consent-gated analytics in `site.config.json`. See [trust and asset rights](docs/trust.md) for provenance limitations.
 
-The three projects are [data-pipeline](https://github.com/YouthOpps/data-pipeline), [data-source](https://github.com/YouthOpps/data-source) and [website](https://github.com/YouthOpps/youthopps.github.io). The website checks hourly for a changed data revision; unchanged revisions do not trigger an update. A successful build does not confirm production deployment.
+The three projects are [data-pipeline](https://github.com/YouthOpps/data-pipeline), [data-source](https://github.com/YouthOpps/data-source) and [website](https://github.com/YouthOpps/youthopps.github.io). The website checks daily at 03:26 UTC for a changed data revision; unchanged revisions do not trigger an update. A successful build does not confirm production deployment.
 
 Questions: [Discussions](https://github.com/YouthOpps/youthopps.github.io/discussions). Bugs/removal requests: [Issues](https://github.com/YouthOpps/youthopps.github.io/issues). Private matters: **contact@youthopps.org**.
 
