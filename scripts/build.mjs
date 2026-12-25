@@ -318,7 +318,23 @@ await sourceListing('/sources/','A world of sources.',directory);
 await page('/sources/countries/','Sources by country','Find opportunity publishers by country.',`<section class="wrap section"><h1 class="page-title">Sources by country</h1><p class="lede">Country describes the publisher, not the destination or eligibility of every opportunity.</p><div class="source-grid">${publisherCountries.map(c=>`<a class="source-card doc-card" href="/sources/countries/${slug(c)}/"><h2>${e(countryName(c))}</h2><span>${directory.filter(s=>publisherCountry(s)===c).length} sources →</span></a>`).join('')}<a class="source-card doc-card" href="/sources/countries/international/"><h2>International / unspecified</h2><span>${directory.filter(s=>!publisherCountry(s)).length} sources →</span></a></div></section>`);
 for(const country of publisherCountries)await sourceListing(`/sources/countries/${slug(country)}/`,`${countryName(country)} — sources`,directory.filter(s=>publisherCountry(s)===country));
 await sourceListing('/sources/countries/international/','International / unspecified sources',directory.filter(s=>!publisherCountry(s)));
-for(const source of sources)await listing(`/sources/publisher/${slug(source.id)}/`,`${source.name} — opportunities`,browseRecords.filter(r=>r.source===source.id),sourceCard(source));
+function indexedSourcePages(pages) {
+  if (!pages.length) return '';
+  const links = pages.map(record =>
+    `<li><a href="/opportunity/${slug(record.id)}/" lang="${e(record.language || 'und')}">${e(record.title)}</a></li>`);
+  return '<section class="prose" aria-labelledby="indexed-pages">' +
+      '<h2 id="indexed-pages">Indexed source pages</h2>' +
+      `<p>${e(kindDefinitions.unknown.note)}</p><ul>${links.join('')}</ul></section>`;
+}
+
+const indexedPages = records.filter(record => record.kind === 'unknown');
+for (const source of sources) {
+  const pages = indexedPages.filter(record => record.source === source.id);
+  await listing(`/sources/publisher/${slug(source.id)}/`,
+      `${source.name} — opportunities`,
+      browseRecords.filter(record => record.source === source.id),
+      sourceCard(source) + indexedSourcePages(pages));
+}
 await page('/contact/','Contact','How to contact and collaborate with YouthOpp.',`<section class="wrap section narrow"><p class="eyebrow">CONTACT & SUPPORT</p><h1 class="page-title">Start in public when you can.</h1><p class="lede">GitHub is our primary communication channel so questions, decisions and improvements stay visible and reusable.</p><div class="prose"><h2>youthopps.org</h2><p>For the site, search, design and documentation: <a href="https://github.com/YouthOpps/youthopps.github.io/discussions">Discussions — questions and ideas</a> · <a href="https://github.com/YouthOpps/youthopps.github.io/issues/new">Report a site bug</a>.</p><h2>data-pipeline</h2><p><a href="https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas">Suggest a source or ask about data collection</a> · <a href="https://github.com/YouthOpps/data-pipeline/issues/new">Report an adapter or collection bug, propose an improvement or correct data</a>.</p><h2>Email</h2><p>When GitHub is not suitable, especially for private or sensitive communication, email <a href="mailto:contact@youthopps.org">contact@youthopps.org</a>.</p><p>Do not publish personal, confidential or sensitive information in Discussions or Issues.</p></div></section>`);
 await page('/bot/', 'YouthOppsBot',
     'How YouthOppsBot indexes public opportunities and how to contact us.',

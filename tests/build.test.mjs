@@ -170,6 +170,50 @@ test('canonical record kinds override legacy tags and preserve information-only 
 });
 
 
+test('indexed pages are reachable only through their own publisher outside results', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'youthopp-indexed-'));
+  t.after(() => fs.rm(dir, {recursive: true, force: true}));
+  const out = path.join(dir, 'site');
+  const base = {
+    summary: '', category: 'other', status: 'unknown',
+    host_countries: [], eligible_countries: [], url: 'https://example.org/info',
+  };
+  const input = await writeSources(path.join(dir, 'datas'), {opportunities: [
+    {...base, source: 'mixed', id: 'legacy', title: 'Regular listing'},
+    {...base, source: 'mixed', id: 'Page-A', kind: 'unknown',
+      title: 'Guide <script> & "FAQ"', language: 'fr'},
+    {...base, source: 'info', id: 'page-b', kind: 'unknown', title: 'Info B'},
+    {...base, source: 'list', id: 'job', kind: 'opportunity', title: 'Job'},
+  ]});
+  await build({input, out});
+  const read = file => fs.readFile(path.join(out, file), 'utf8');
+  const mixed = await read('sources/publisher/mixed/index.html');
+  const info = await read('sources/publisher/info/index.html');
+  const list = await read('sources/publisher/list/index.html');
+  const all = await read('opportunities/index.html');
+  assert.ok(mixed.includes('href="/opportunity/page-a/" lang="fr">' +
+      'Guide &lt;script&gt; &amp; &quot;FAQ&quot;</a>'));
+  assert.ok(!mixed.includes('Guide <script>'));
+  assert.ok(!mixed.includes('/opportunity/page-b/'));
+  assert.ok(info.includes('href="/opportunity/page-b/"'));
+  assert.ok(!info.includes('/opportunity/page-a/'));
+  assert.ok(!list.includes('Indexed source pages'));
+  for (const [html, ids] of [[mixed, ['legacy']], [info, []],
+    [list, ['job']], [all, ['job', 'legacy']]]) {
+    const collection = html.slice(html.indexOf('class="collection"'));
+    assert.ok(collection.includes(`class="result-count">${ids.length} results`));
+    assert.doesNotMatch(collection, /\/opportunity\/page-[ab]\//);
+    const index = JSON.parse(await read(collection.match(/data-index="([^"]+)"/)[1]));
+    assert.deepEqual(index.map(row => row.id).sort(), ids);
+  }
+  for (const feed of ['all', 'sources/mixed', 'sources/info']) {
+    assert.doesNotMatch(await read(`feeds/${feed}.xml`), /\/opportunity\/page-[ab]\//);
+  }
+  assert.match(await read('feeds/sources/mixed.xml'), /\/opportunity\/legacy\//);
+  const detail = await read('opportunity/page-a/index.html');
+  assert.ok(detail.includes('href="https://example.org/info">Visit the original source ↗'));
+});
+
 test('publisher attribution is escaped wherever source titles appear without inventing missing notices',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'youthopp-attribution-'));const input=path.join(dir,'datas');const out=path.join(dir,'site');
  const base={title:'Programme fixture',summary:'',category:'scholarships',host_countries:[],eligible_countries:[],url:'https://example.org/programme',language:'en',status:'unknown'};

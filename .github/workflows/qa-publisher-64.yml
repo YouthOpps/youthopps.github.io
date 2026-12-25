@@ -1,0 +1,151 @@
+name: Check publisher discovery for issue 64
+on:
+  push:
+    branches: [qa/64-publisher-discovery]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'YouthOpps/youthopps.github.io' && github.event.created && !github.event.deleted && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SITE_BASE: b78d68b916a04a699ca26e9b3120c5f46c2d39cc
+      DATA_PIN: 4c1ef2e09e33194365d47c0d8f06e120de969280
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm reviewed candidate, parent and data pin
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$SITE_BASE"
+          test "$(git -C data-source rev-parse HEAD)" = "$DATA_PIN"
+          git diff --name-only "$SITE_BASE" HEAD
+          git diff --exit-code "$SITE_BASE" HEAD -- . ':!.github/workflows/qa-publisher-64.yml' ':!docs/architecture.md' ':!scripts/build.mjs' ':!tests/build.test.mjs'
+          sha256sum --check <<'HASH'
+          60c71ae162e69fe571f943e9f3c13c2f93c7f0036772978d6b05984eaf97d729  scripts/build.mjs
+          e9c114d64ec06befb6bd3f1083fd07a14f9954c7ba2eeb832378d05c3c982581  tests/build.test.mjs
+          5c764be285d502ebf9336bfc8df69cd8cf3820b73e446bbd1a288e7e9781cc1c  docs/architecture.md
+          HASH
+      - name: Test, build, verify all routes and crawl from home
+        run: |
+          npm run check
+          python3 scripts/check-discovery.py --build dist
+          node --input-type=module <<'JS'
+          import fs from 'node:fs/promises';
+          import assert from 'node:assert/strict';
+          const paths = (await fs.readdir('dist', {recursive: true})).filter(path => path.endsWith('.json'));
+          assert(paths.length);
+          for (const path of paths) {
+            const text = await fs.readFile('dist/' + path, 'utf8');
+            assert.equal(text, JSON.stringify(JSON.parse(text)) + '\n', path);
+          }
+          console.log('Compact JSON outputs checked:', paths.length);
+          JS
+          git diff --exit-code
+          test -z "$(git -C data-source status --porcelain)"
+      - name: Build unchanged parent with identical data and prepare isolated browser
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/parent" "$SITE_BASE"
+          DATA_PATH="$GITHUB_WORKSPACE/data-source/datas" npm --prefix "$RUNNER_TEMP/parent" run build
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright-core@1.55.1
+          command -v google-chrome
+      - name: Compare rendered publisher card and navigate using the keyboard
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/site.log" 2>&1 &
+          candidate=$!
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory "$RUNNER_TEMP/parent/dist" > "$RUNNER_TEMP/base.log" 2>&1 &
+          parent=$!
+          trap 'kill "$candidate" "$parent"' EXIT
+          export CHROME_PATH="$(command -v google-chrome)"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {createRequire} from 'node:module';
+          const {chromium} = createRequire(process.env.RUNNER_TEMP + '/browser/site.cjs')('playwright-core');
+          const origin = 'http://127.0.0.1:8765';
+          const baseline = 'http://127.0.0.1:8766';
+          const sourcePath = '/sources/publisher/be-wbi/';
+          const rows = JSON.parse(await fs.readFile('data-source/datas/be-wbi/data.json', 'utf8'));
+          const record = rows.find(row => row.id === '797a183e4bed4c5e31bbc179');
+          assert.equal(record.kind, 'unknown');
+          const resultCount = rows.filter(row => row.kind !== 'unknown').length;
+          const detail = '/opportunity/' + record.id + '/';
+          for (const feed of ['all', 'sources/be-wbi', 'countries/BE/sources/be-wbi']) {
+            const xml = await fs.readFile('dist/feeds/' + feed + '.xml', 'utf8');
+            assert(!xml.includes(detail), feed);
+          }
+          console.log('Verified exclusion from WBI, country/WBI and global RSS');
+          const browser = await chromium.launch({executablePath: process.env.CHROME_PATH});
+          try {
+            for (const width of [375, 1440, 2048, 2304]) {
+              for (const javaScriptEnabled of [false, true]) {
+                const context = await browser.newContext({javaScriptEnabled, viewport: {width, height: 900}});
+                const issues = [];
+                await context.route('**/*', route => {
+                  const url = new URL(route.request().url());
+                  if ([origin, baseline].includes(url.origin)) return route.continue();
+                  issues.push(url.origin);
+                  return route.abort();
+                });
+                const page = await context.newPage();
+                page.setDefaultTimeout(8000);
+                page.on('pageerror', error => issues.push(error.name));
+                const link = page.locator('a[href="' + detail + '"]');
+                const card = page.locator('main article.publisher-card');
+                async function render(site) {
+                  assert.equal((await page.goto(site + sourcePath)).status(), 200);
+                  if (javaScriptEnabled) {
+                    const decline = page.getByRole('button', {name: 'Decline'});
+                    if (await decline.count()) await decline.click();
+                    await page.locator('.filter-status').filter({hasText: 'results. Page'}).waitFor();
+                  }
+                  assert.equal(await page.locator('.result-count').textContent(), resultCount + ' results');
+                  return createHash('sha256').update(await card.screenshot()).digest('hex');
+                }
+                const prior = await render(baseline);
+                assert.equal(await link.count(), 0);
+                const current = await render(origin);
+                assert.equal(current, prior, 'Publisher card appearance changed');
+                const section = page.getByRole('region', {name: 'Indexed source pages'});
+                assert(await section.isVisible());
+                assert.equal(await link.count(), 1);
+                assert.equal(await link.innerText(), record.title);
+                assert.equal(await link.getAttribute('lang'), record.language);
+                assert.equal(await page.locator('.collection a[href="' + detail + '"]').count(), 0);
+                const rect = await section.boundingBox();
+                assert(rect.x >= 0 && rect.x + rect.width <= width && rect.height > 0);
+                assert(await section.evaluate(node => node.scrollWidth <= node.clientWidth));
+                if (javaScriptEnabled) {
+                  await page.locator('input[name="q"]').fill('PasserelleAdminGR');
+                  await page.locator('.result-count').filter({hasText: /^0 results$/}).waitFor();
+                  assert(await link.isVisible());
+                }
+                await card.locator('summary').focus();
+                await page.keyboard.press('Tab');
+                assert(await link.evaluate(node => node.matches(':focus-visible')));
+                await page.keyboard.press('Enter');
+                await page.waitForURL(origin + detail);
+                assert.equal(await page.locator('main h1').innerText(), record.title);
+                assert.equal(await page.locator('main a.button').getAttribute('href'), record.url);
+                assert.equal(await page.locator('main a.button').innerText(), 'Visit the original source ↗');
+                assert.deepEqual(issues, []);
+                console.log(JSON.stringify({width, javaScriptEnabled, sourcePath, detail, resultCount,
+                  unchangedCard: current, keyboardNavigation: true, externalRequests: 0}));
+                await context.close();
+              }
+            }
+          } finally {
+            await browser.close();
+          }
+          JS
+          git diff --exit-code
+          test -z "$(git -C data-source status --porcelain)"

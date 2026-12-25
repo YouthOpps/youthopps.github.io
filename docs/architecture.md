@@ -58,6 +58,12 @@ Expiry labels contain text only for deadlines that have passed. Generated detail
 
 Source cards keep publisher identity and attribution above a separated collection summary. The action row places the internal opportunity link on the left and the official website on the right, sharing a baseline and wrapping when space is limited. Collection history remains available in a keyboard-accessible disclosure. These cards use the shared site palette, typography and borders.
 
+The publisher page links to records with an explicit `kind` of `unknown`
+under “Indexed source pages”. These links work without JavaScript and keep the
+detail pages reachable from the source directory. The records stay in the
+sitemap and outside opportunity results, search counts and RSS feeds. Records
+without a `kind` field keep their existing listing behavior.
+
 ## RSS subscriptions
 
 Every normal build also generates RSS 2.0 files at `/feeds/all.xml`,
