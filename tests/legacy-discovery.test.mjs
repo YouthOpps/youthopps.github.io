@@ -3,9 +3,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
+import {isExpired} from '../assets/discovery.js';
 import {build} from '../scripts/build.mjs';
 import {loadData} from '../scripts/data.mjs';
-import {programmeRedirects} from '../scripts/routes.mjs';
 import {writeSources} from './helpers.mjs';
 
 const origin = 'https://youthopps.org';
@@ -76,25 +77,82 @@ test('reimport preserves suspicious records outside all recommendations', async 
   assert.equal(update.deadlineReview, false);
 });
 
-const programme = {
-  ...record('at-grants-at-45436-0', null), source: 'at-grants-at',
-  title: 'College of Europe - Funding of the Federal Chancellery',
-  kind: 'programme-overview', url: 'https://grants.at/en/?=NDU0MzZfMF8w',
-};
+test('missing listings share a searchable 404 without a replacement or index entry', async t => {
+  const {read} = await fixture(t, [record('current', null),
+    record('review', '3015-07-15'), record('past', '2020-01-01')]);
+  const html = await read('404.html');
+  assert.match(html, /listing may have been removed/);
+  assert.match(html, /action="\/opportunities\/" method="get" role="search"/);
+  assert.match(html, /name="q" type="search"/);
+  assert.ok(html.includes('href="/">Back to home'));
+  assert.ok(html.includes('href="/opportunity/current/"'));
+  assert.doesNotMatch(html, /\/opportunity\/(review|past)\/|rel="canonical"|http-equiv="refresh"/i);
+  assert.doesNotMatch(await read('_redirects'), /\/opportunity\//);
+  assert.doesNotMatch(await read('_routes.json'), /\/opportunity\//);
+  assert.doesNotMatch(await read('sitemap-pages.xml'), /\/404/);
+  assert.ok(!JSON.parse(await read('build-report.json')).routes.includes('/404/'));
+});
 
-test('a stale, changed or restored programme must not redirect', () => {
-  assert.deepEqual(programmeRedirects([], ''), {});
-  for (const change of [{source: 'other'}, {title: 'New round'}, {url: 'https://example.org/'},
-    {deadline: '2030-10-10'}, {kind: 'opportunity'}, {status: 'open'}]) {
-    assert.deepEqual(programmeRedirects([{...programme, ...change}], ''), {});
+test('missing pages retain navigation when every record is under review', async t => {
+  const {read} = await fixture(t, [record('review', '3015-07-15')]);
+  const html = await read('404.html');
+  assert.match(html, /Browse all opportunities/);
+  assert.doesNotMatch(html, /Other opportunities|\/opportunity\/review/);
+});
+
+test('404 alternatives have a two-week margin and staggered dates without JavaScript', async t => {
+  const time = Date.now();
+  const later = days => new Date(time + days * 86_400_000).toISOString();
+  const {read} = await fixture(t, [
+    record('soon', later(2)), record('first', later(15)), record('same', later(15)),
+    record('second', later(19)), record('third', later(22)), record('fourth', later(26)),
+  ]);
+  const html = await read('404.html');
+  assert.match(html, /data-missing-alternatives/);
+  const ids = [...html.matchAll(/class="row-title"[^>]+href="\/opportunity\/([^/]+)\//g)];
+  assert.deepEqual(ids.map(match => match[1]), ['first', 'second', 'third']);
+  assert.match(await read('opportunities/index.html'), /\/opportunity\/soon\//);
+});
+
+test('only 404 suggestions hide on load, interval, visibility change and page restore', async () => {
+  const code = await fs.readFile(new URL('../assets/index.js', import.meta.url), 'utf8');
+  let now = 100;
+  const listeners = {};
+  const listen = (event, fn) => { listeners[event] = fn; };
+  const item = deadline => ({
+    dataset: {deadline}, hidden: false, querySelectorAll: () => [],
+    classList: {toggle() {}},
+  });
+  const suggestions = [item(99), item(101), item(102), item(103)];
+  const normal = item(98);
+  const section = {querySelectorAll: key => key === 'tr.opportunity' ? suggestions : []};
+  const context = {
+    Date: {now: () => now}, isExpired,
+    setInterval(fn, ms) { assert.equal(ms, 30000); listeners.tick = fn; },
+    window: {addEventListener: listen, matchMedia: () => ({matches: false, addEventListener() {}})},
+    document: {
+      addEventListener: listen,
+      querySelectorAll(selector) {
+        if (selector === '[data-missing-alternatives]') return [section];
+        if (selector === '[data-deadline]') return [...suggestions, normal];
+        return [];
+      },
+    },
+  };
+  vm.runInNewContext(code.replace(/^import .*?;\n/, ''), context);
+  assert.deepEqual(suggestions.map(row => row.hidden), [true, false, false, false]);
+  for (const event of ['tick', 'visibilitychange', 'pageshow']) {
+    now = now === 100 ? 102 : now + 1;
+    listeners[event]();
+    assert.equal(suggestions.filter(row => row.hidden).length, now - 100);
+    assert.equal(section.hidden, now === 104);
+    assert.equal(normal.hidden, false);
   }
-  const old = {...programme, id: 'at-grants-at-43429-0'};
-  assert.deepEqual(programmeRedirects([old, programme], ''), {});
 });
 
 test('the generated Pages handler consolidates host and valid pages once', async t => {
   const calls = Array.from({length: 10}, (_, i) => record('listing-' + i, null));
-  const {read} = await fixture(t, [...calls, programme], 1);
+  const {read} = await fixture(t, [...calls, record('listing-10', null)], 1);
   const code = await read('_worker.js');
   const {default: worker} = await import('data:text/javascript,' + encodeURIComponent(code));
   const env = {ASSETS: {fetch: () => new Response('asset')}};
@@ -108,10 +166,7 @@ test('the generated Pages handler consolidates host and valid pages once', async
       [root + 'fr/?q=x&page=3&eligible=IT&tag=a&tag=b',
         root + 'fr/page/3/?q=x&eligible=IT&tag=a&tag=b'],
       ['/sources/publisher/opportunitydesk/?page=2', '/sources/publisher/opportunitydesk/page/2/'],
-      ['/opportunity/at-grants-at-43429-0/?from=a', '/opportunity/at-grants-at-45436-0/?from=a'],
       ['/docs/privacy/', '/docs/trust/'],
-      ['/opportunity/at-grants-at-43429-0/index.html',
-        '/opportunity/at-grants-at-45436-0/'],
     ]) {
       const response = get(host + from);
       assert.equal(response.status, 301);
@@ -126,6 +181,10 @@ test('the generated Pages handler consolidates host and valid pages once', async
       assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
     }
   }
+  const error = get(origin + root + '?page=12');
+  assert.equal(error.status, 404);
+  assert.equal(error.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(await error.text(), await read('404.html'));
   assert.equal(get('https://www.youthopps.org//external.invalid/?x=1')
       .headers.get('location'), origin + '//external.invalid/?x=1');
   assert.equal(get('https://preview.pages.dev/?page=2').status, 200);
@@ -142,5 +201,4 @@ test('the generated Pages handler consolidates host and valid pages once', async
   assert.ok(second.includes('rel="prev" href="' + root + '"'));
   assert.ok(second.includes('rel="next" href="' + root + 'page/3/"'));
   assert.doesNotMatch(await read('sitemap-pages.xml'), /www\.youthopps|[?&]page=|\/page\/1\//);
-  assert.doesNotMatch(await read('sitemap-source-at-grants-at.xml'), /43429/);
 });

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {zoneDraft} from './zone-rules.mjs';
-import {bulkDraft} from './bulk-rules.mjs';
 
 const origin = 'https://youthopps.org';
 const hosts = [origin, 'https://www.youthopps.org',
@@ -19,22 +18,20 @@ export async function verifyRouting(out, routes) {
     route.startsWith(pattern.slice(0, -1)));
   for (const route of [...routes.filter(path => path.startsWith('/opportunity/')),
     '/', '/assets/style.css', '/feeds/all.xml', '/sitemap.xml', '/robots.txt']) {
-    assert.ok(!invokes(route) || routing.include.some(pattern =>
-      pattern.startsWith('/opportunity/') && pattern.slice(0, -1) + '/' === route),
-    'Unexpected Function invocation: ' + route);
+    assert.ok(!invokes(route), 'Unexpected Function invocation: ' + route);
   }
-  const draft = zoneDraft(routes);
-  assert.ok(draft.length <= 10 && draft.every(rule => !rule.enabled));
+  const draft = zoneDraft();
+  assert.equal(draft.length, 2);
+  assert.ok(draft.every(rule => !rule.enabled));
   const redirects = await fs.readFile(path.join(out, '_redirects'), 'utf8');
-  const bulk = bulkDraft(routes, redirects);
-  assert.equal(bulk.rule.enabled, false);
-  const sources = new Set(bulk.items.map(item => item.redirect.source_url));
-  assert.equal(sources.size, bulk.items.length);
-  for (const line of redirects.split(/\r?\n/)) {
-    if (!line.startsWith('/opportunity/at-grants-at-')) continue;
-    for (const host of ['youthopps.org', 'www.youthopps.org']) {
-      assert.ok(sources.has(host + line.split(' ')[0]), 'Missing reviewed alias: ' + line);
-    }
+  assert.doesNotMatch(redirects, /\/opportunity\//);
+  const missing = await fs.readFile(path.join(out, '404.html'), 'utf8');
+  assert.ok(!built.has('/404/'));
+  assert.match(missing, /name="robots" content="noindex"/);
+  assert.match(missing, /action="\/opportunities\/" method="get"/);
+  assert.doesNotMatch(missing, /rel="canonical"|http-equiv="refresh"/i);
+  for (const [, href] of missing.matchAll(/href="(\/opportunity\/[^"]+)"/g)) {
+    assert.ok(built.has(href), 'Missing alternative: ' + href);
   }
   const code = await fs.readFile(path.join(out, '_worker.js'), 'utf8');
   const {default: worker} = await import('data:text/javascript,' + encodeURIComponent(code));
@@ -72,6 +69,7 @@ export async function verifyRouting(out, routes) {
     if (!built.has(page(number + 1))) {
       const invalid = await get(origin + base + '?page=' + (number + 1));
       assert.equal(invalid.status, 404, base);
+      assert.equal(await invalid.text(), missing);
       collections++;
     }
     pages++;
@@ -80,6 +78,5 @@ export async function verifyRouting(out, routes) {
   console.log(JSON.stringify({pages, collections, checkedHosts: hosts.length,
     staticHtml: routes.filter(route => !invokes(route)).length,
     functionHtml: routes.filter(invokes).length, draftRules: draft.length,
-    maxExpression: Math.max(...draft.map(rule => rule.expression.length)),
-    bulkItems: bulk.items.length}));
+    maxExpression: Math.max(...draft.map(rule => rule.expression.length))}));
 }

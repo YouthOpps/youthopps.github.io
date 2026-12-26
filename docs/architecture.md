@@ -154,9 +154,11 @@ Cloudflare Pages uses Node.js 22, `npm run build`, output `dist`, and the websit
 The selected data-source revision must contain `datas/`. The local migrated data can be checked with `DATA_PATH`, but it must be published and pinned before production rollout. Live Cloudflare deployment has not been verified here.
 
 The production build includes a Cloudflare Pages advanced-mode handler
-and an invocation allowlist for collection paths and legacy aliases.
+and an invocation allowlist for collection and documentation paths.
 The deployment derives page limits from the same chunks as the HTML.
-Static files and ordinary opportunity details bypass Functions. Two
+All opportunity details bypass Functions. Removed IDs keep a 404 with
+catalogue search and links to other listings. No provider rule or static
+redirect file maps individual records or stores page limits. Two
 matching zone rules are required for www on those paths. The browser
 applies filters. The static site and its indexes need no database. Check the
 [routing and rollout procedure](https://github.com/YouthOpps/youthopps.github.io/blob/main/docs/operations/search-discovery.md#canonical-routing)

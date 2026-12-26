@@ -1,4 +1,4 @@
-// The static build prepends the exact collection bounds and reviewed aliases.
+// The static build prepends the exact collection bounds and shared 404 page.
 const origin = 'https://youthopps.org';
 
 export default {
@@ -22,9 +22,13 @@ export default {
       const number = Number(pages[0]);
       if (pages.length !== 1 || !/^[1-9]\d*$/.test(pages[0]) ||
           !Number.isSafeInteger(number) || number > limit) {
-        return new Response(request.method === 'HEAD' ? null : 'Page not found', {
+        return new Response(request.method === 'HEAD' ? null : site.notFound, {
           status: 404,
-          headers: {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'},
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Robots-Tag': 'noindex',
+          },
         });
       }
       target = number === 1 ? base : base + 'page/' + number + '/';

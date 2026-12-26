@@ -9,6 +9,11 @@ compactLayout.addEventListener('change', compactBrowse);
 
 function updateExpiry() {
  const now = Date.now();
+ for (const section of document.querySelectorAll('[data-missing-alternatives]')) {
+  const items = [...section.querySelectorAll('tr.opportunity')];
+  for (const item of items) item.hidden = isExpired(item.dataset.deadline, now);
+  section.hidden = items.every(item => item.hidden);
+ }
  for (const item of document.querySelectorAll('[data-deadline]')) {
   const expired = isExpired(item.dataset.deadline, now);
   item.classList.toggle('expired', expired);
