@@ -5,8 +5,9 @@ from collections import Counter, deque
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import re
 from urllib.parse import urljoin, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import build_opener, HTTPRedirectHandler, Request
 from xml.etree import ElementTree
 
 SITE = "https://youthopps.org"
@@ -18,10 +19,21 @@ def check(condition, message):
         raise ValueError(message)
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """Require the canonical site response without visiting redirect targets."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+_OPENER = build_opener(_NoRedirect)
+
+
 def get(url, media_type, method="GET"):
+    check(url.startswith(SITE + "/"), "Unexpected discovery origin")
     request = Request(url, headers={"User-Agent": "YouthOppsDiscoMonitor/1.0"},
                       method=method)
-    with urlopen(request, timeout=20) as response:
+    with _OPENER.open(request, timeout=20) as response:
         check(response.status == 200 and response.url == url, f"Unexpected response: {url}")
         check(response.headers.get_content_type() == media_type, f"Wrong media type: {url}")
         return response.read()
@@ -89,7 +101,139 @@ def discovery(read):
     return sitemap(read("/sitemap.xml", "application/xml"), "sitemapindex", "sitemap")
 
 
-def production(baseline):
+class _PublisherPage(Page):
+    """Read the status card and visible rows of a static publisher listing."""
+
+    def __init__(self, html):
+        self.collection = {}
+        self.fields = {}
+        self.rows = []
+        self._field = None
+        self._term = None
+        super().__init__(html)
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        values = dict(attrs)
+        classes = values.get("class", "").split()
+        if "collection" in classes:
+            self.collection = values
+        if "row-title" in classes:
+            self.rows.append(values["href"])
+        if tag == "dt":
+            self._field = "term"
+        elif tag == "dd":
+            self._field = self._term
+        elif "source-status" in classes:
+            self._field = "source-status"
+        elif "result-count" in classes:
+            self._field = "result-count"
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        if self._field == "term":
+            self._term = data
+        elif self._field:
+            self.fields[self._field] = data
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        if tag in ("dt", "dd", "span", "strong"):
+            self._field = None
+
+
+def _publisher(folder, children, routes):
+    """Reconcile a live source with the two files from the website's pin."""
+    slug = folder.name
+    records = json.loads((folder / "data.json").read_bytes())
+    meta = json.loads((folder / "metadata.json").read_bytes())
+    check(meta.get("record_count", len(records)) == len(records),
+          f"Incorrect pinned record count for {slug}")
+    expected = {row["id"]: row for row in records}
+    check(len(expected) == len(records), f"Duplicate pinned IDs for {slug}")
+    browse = {key for key, row in expected.items()
+              if row.get("kind") != "unknown"}
+    status = "Success" if meta["status"] == "success" else {
+        "blocked": "Blocked", "failed": "Failed"}.get(meta.get("state"), "Fail")
+
+    base = f"{SITE}/sources/publisher/{slug}/"
+    check(base in routes, f"Publisher missing from page sitemap: {slug}")
+    page = _PublisherPage(get(base, "text/html").decode())
+    page.validate(base)
+    fields = {
+        "Source identifier": slug, "source-status": status,
+        "result-count": f"{len(browse)} results",
+    }
+    for key in ("last_attempt_at", "last_success_at"):
+        value = (meta[key] or "Not provided") if key in meta else None
+        fields[key.replace("_", " ")] = value
+    for field, value in fields.items():
+        check(page.fields.get(field) == value, f"Stale {field} for {slug}")
+
+    index = page.collection["data-index"]
+    check(re.fullmatch(r"/assets/collection\.[a-f0-9]{16}\.json", index),
+          f"Invalid publisher index for {slug}")
+    items = json.loads(get(SITE + index, "application/json"))
+    check(Counter(item["id"] for item in items) == Counter(browse),
+          f"Search IDs differ for {slug}")
+    for item in items:
+        row = expected[item["id"]]
+        prefix = f'{row["title"]} {row["summary"]} '
+        check(item["source"] == slug and item["search"].startswith(prefix),
+              f"Incorrect index content for {slug}/{row['id']}")
+
+    links = {key: f"/opportunity/{key.lower()}/" for key in expected}
+    check(all(links[key] in page.links for key in expected.keys() - browse),
+          f"Missing unclassified record for {slug}")
+    size = int(page.collection["data-page-size"])
+    check(size > 0, f"Invalid page size for {slug}")
+    pages = max(1, (len(items) + size - 1) // size)
+    rows = list(page.rows)
+    for number in range(2, pages + 1):
+        url = f"{base}page/{number}/"
+        check(url in routes, f"Missing publisher page: {url}")
+        extra = _PublisherPage(get(url, "text/html").decode())
+        extra.validate(url)
+        check(extra.collection["data-index"] == index,
+              f"Mixed release at {url}")
+        rows.extend(extra.rows)
+    check(rows == [links[item["id"]] for item in items],
+          f"Visible rows differ from search index for {slug}")
+
+    source_map = re.compile(
+        re.escape(f"{SITE}/sitemap-source-{slug}") + r"(-\d+)?\.xml")
+    urls = [url for child in children if source_map.fullmatch(child)
+            for url in sitemap(get(child, "application/xml"), "urlset", "url")]
+    check(Counter(urls) == Counter(SITE + link for link in links.values()),
+          f"Source sitemap differs for {slug}")
+    return {"source": slug, "state": status, "records": len(records),
+            "results": len(browse), "pages": pages, "sitemap": len(urls),
+            "attempt": meta.get("last_attempt_at"),
+            "success": meta.get("last_success_at")}
+
+
+def _publishers(selection, children, routes):
+    """Select publishers from directories in the pinned checkout."""
+    root = Path(__file__).resolve().parents[1] / "data-source" / "datas"
+    folders = {path.name: path for path in root.iterdir()
+               if path.is_dir() and not path.is_symlink()
+               and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", path.name)}
+    if selection == "*":
+        prefix = SITE + "/sources/publisher/"
+        live = {url for url in routes if url.startswith(prefix)
+                and "/page/" not in url}
+        check(live == {prefix + name + "/" for name in folders},
+              "Live publisher directory differs from pinned data")
+    names = (sorted(folders) if selection == "*" else
+             list(dict.fromkeys(part.strip() for part in selection.split(","))))
+    check(names and all(name in folders for name in names),
+          "Requested publisher missing from pinned data")
+    for name in names:
+        result = _publisher(folders[name], children, routes)
+        print(json.dumps(result, sort_keys=True), flush=True)
+
+
+def production(baseline, publishers=""):
     for path, media_type in (("/", "text/html"), ("/robots.txt", "text/plain"),
                              ("/llms.txt", "text/plain"), ("/sitemap.xml", "application/xml")):
         get(SITE + path, media_type, method="HEAD")
@@ -109,6 +253,8 @@ def production(baseline):
         Page(get(SITE + path, "text/html").decode()).validate(SITE + path)
     if sample:
         Page(get(details[0], "text/html").decode()).validate(details[0])
+    if publishers:
+        _publishers(publishers, children, routes)
     return {"mode": "production", "sitemap_children": len(children),
             "page_sitemap_urls": len(routes) - bool(sample)}
 
@@ -150,5 +296,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, help="Validate a local production build")
     parser.add_argument("--baseline", action="store_true", help="Probe before the guide release")
+    parser.add_argument("--publishers", default="",
+                        help="Live publisher slugs separated by commas, or *")
     options = parser.parse_args()
-    print(json.dumps(built(options.build) if options.build else production(options.baseline), sort_keys=True))
+    if options.build and options.publishers:
+        parser.error("--publishers requires the live site")
+    result = (built(options.build) if options.build
+              else production(options.baseline, options.publishers))
+    print(json.dumps(result, sort_keys=True))
