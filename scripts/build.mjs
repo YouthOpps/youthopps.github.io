@@ -4,7 +4,7 @@ import {markdown} from './docs.mjs';
 export {markdown} from './docs.mjs';
 import {writeFeeds, feedPath} from './feeds.mjs';
 import {writeSitemaps} from './sitemaps.mjs';
-import {programmeRedirects, writeRouting} from './routes.mjs';
+import {writeRouting} from './routes.mjs';
 import {loadData, compareDeadlines, deadlineTime} from './data.mjs';
 import {isExpired, pageNumbers} from '../assets/discovery.js';
 import fs from 'node:fs/promises';
@@ -106,7 +106,10 @@ const supportCredit = config.supporter ?
 const socialAlt=`${config.title} — ${config.tagline}`;
 const header=(route)=>`<header class="site-header"><div class="wrap header-inner"><a class="brand" href="/"><img src="${e(config.logoPath)}" width="34" height="34" alt=""><span>${e(config.title)}</span></a><span class="brand-caption">${e(config.brandCaption)}</span><nav aria-label="Main navigation">${navigation.map(([url,text])=>`<a href="${e(url)}" ${route.startsWith(url)&&!navigation.some(([other])=>other.length>url.length&&route.startsWith(other))?'aria-current="page"':''}>${e(text)}</a>`).join('')}</nav><a class="github-link" href="${e(config.organizationUrl)}">Contribute</a></div></header>`;
 async function page(route,title,description,body,structured={}){
+const missing = route === '/404/';
 const canonical=config.url+route;
+const indexTag = missing ? '<meta name="robots" content="noindex">' :
+    `<link rel="canonical" href="${e(canonical)}">`;
 const organizationId=config.url+'/#organization';const websiteId=config.url+'/#website';
 const crumbs=[{name:'Home',route:'/'}];
 if(route!=='/'){
@@ -126,8 +129,12 @@ const graph={'@context':'https://schema.org','@graph':[
  {'@type':route.includes('/opportunities/')||route.startsWith('/countries/')||route.startsWith('/sources/')||structured.mainEntity?'CollectionPage':'WebPage','@id':canonical+'#webpage',name:title,url:canonical,description,isPartOf:{'@id':websiteId},publisher:{'@id':organizationId},...(route!=='/'?{breadcrumb:{'@id':breadcrumb['@id']}}:{}),...structured},
  ...(route!=='/'?[breadcrumb]:[])
 ]};
-let html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · ${e(config.title)}</title><meta name="description" content="${e(description)}"><link rel="canonical" href="${e(canonical)}"><link rel="alternate" type="application/rss+xml" title="${e(config.title)} — All opportunities" href="${e(config.url + feedPath())}"><meta property="og:type" content="website"><meta property="og:site_name" content="${e(config.title)}"><meta property="og:title" content="${e(title)} · ${e(config.title)}"><meta property="og:description" content="${e(description)}"><meta property="og:url" content="${e(canonical)}"><meta property="og:image" content="${e(config.url+config.socialImagePath)}"><meta property="og:image:alt" content="${e(socialAlt)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${e(title)} · ${e(config.title)}"><meta name="twitter:description" content="${e(description)}"><meta name="twitter:image" content="${e(config.url+config.socialImagePath)}"><meta name="twitter:image:alt" content="${e(socialAlt)}"><link rel="icon" href="${e(config.logoPath)}" type="${config.logoPath.endsWith('.svg')?'image/svg+xml':'image/png'}"><link rel="stylesheet" href="/assets/${stylesheetName}">${config.googleVerification?`<meta name="google-site-verification" content="${e(config.googleVerification)}">`:''}${config.bingVerification?`<meta name="msvalidate.01" content="${e(config.bingVerification)}">`:''}<script type="application/ld+json">${json(graph)}</script></head><body><a class="skip" href="#main">Skip to content</a>${header(route)}<main id="main">${body}</main><footer><div class="wrap footer-grid"><div><a class="brand" href="/"><img src="${e(config.logoPath)}" width="30" height="30" alt=""><span>${e(config.title)}</span></a><p>${e(config.tagline)}</p><p class="small">${e(config.mission)}</p>${supportCredit}</div><div>${config.footerLinks.map(([url,text])=>`<a href="${e(url)}">${e(text)}</a>`).join('')}<a href="${e(config.organizationUrl)}">GitHub ↗</a></div></div><div class="wrap small footer-note">Independent index of factual links. No publisher endorsement; verify details with the publisher. <a href="/docs/trust/#source-removal">Request source removal</a>.</div></footer>${/^G-[A-Z0-9]+$/.test(config.googleAnalyticsId||'')?`<script src="/assets/analytics.js" data-id="${e(config.googleAnalyticsId)}" data-base="${e(basePath)}" data-site-name="${e(config.title)}" data-categories="${e(categories.join(' '))}" data-countries="${e([...new Set([...records.flatMap(r=>r.host_countries.map(c=>c.toLowerCase())),...publisherCountries.map(c=>c.toLowerCase())]),'unknown'].join(' '))}" defer></script>`:''}<script type="module" src="/assets/${indexScriptName}"></script></body></html>`;
+let html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)} · ${e(config.title)}</title><meta name="description" content="${e(description)}">${indexTag}<link rel="alternate" type="application/rss+xml" title="${e(config.title)} — All opportunities" href="${e(config.url + feedPath())}"><meta property="og:type" content="website"><meta property="og:site_name" content="${e(config.title)}"><meta property="og:title" content="${e(title)} · ${e(config.title)}"><meta property="og:description" content="${e(description)}">${missing ? '' : `<meta property="og:url" content="${e(canonical)}">`}<meta property="og:image" content="${e(config.url+config.socialImagePath)}"><meta property="og:image:alt" content="${e(socialAlt)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${e(title)} · ${e(config.title)}"><meta name="twitter:description" content="${e(description)}"><meta name="twitter:image" content="${e(config.url+config.socialImagePath)}"><meta name="twitter:image:alt" content="${e(socialAlt)}"><link rel="icon" href="${e(config.logoPath)}" type="${config.logoPath.endsWith('.svg')?'image/svg+xml':'image/png'}"><link rel="stylesheet" href="/assets/${stylesheetName}">${config.googleVerification?`<meta name="google-site-verification" content="${e(config.googleVerification)}">`:''}${config.bingVerification?`<meta name="msvalidate.01" content="${e(config.bingVerification)}">`:''}${missing ? '' : `<script type="application/ld+json">${json(graph)}</script>`}</head><body><a class="skip" href="#main">Skip to content</a>${header(route)}<main id="main">${body}</main><footer><div class="wrap footer-grid"><div><a class="brand" href="/"><img src="${e(config.logoPath)}" width="30" height="30" alt=""><span>${e(config.title)}</span></a><p>${e(config.tagline)}</p><p class="small">${e(config.mission)}</p>${supportCredit}</div><div>${config.footerLinks.map(([url,text])=>`<a href="${e(url)}">${e(text)}</a>`).join('')}<a href="${e(config.organizationUrl)}">GitHub ↗</a></div></div><div class="wrap small footer-note">Independent index of factual links. No publisher endorsement; verify details with the publisher. <a href="/docs/trust/#source-removal">Request source removal</a>.</div></footer>${/^G-[A-Z0-9]+$/.test(config.googleAnalyticsId||'')?`<script src="/assets/analytics.js" data-id="${e(config.googleAnalyticsId)}" data-base="${e(basePath)}" data-site-name="${e(config.title)}" data-categories="${e(categories.join(' '))}" data-countries="${e([...new Set([...records.flatMap(r=>r.host_countries.map(c=>c.toLowerCase())),...publisherCountries.map(c=>c.toLowerCase())]),'unknown'].join(' '))}" defer></script>`:''}<script type="module" src="/assets/${indexScriptName}"></script></body></html>`;
 html=html.replace(/(href|src|action)="\/(?!\/)/g,`$1="${e(basePath)}/`);
+if (missing) {
+  await fs.writeFile(path.join(out, '404.html'), html);
+  return;
+}
 const dest=path.join(out,route,'index.html');await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,html);routes.push(route);
 }
 const recordSource=r=>sources.find(s=>(s.id||s.source)===r.source);
@@ -458,7 +465,39 @@ for(const doc of docItems){
  await page(doc.route,doc.title,doc.summary,`<section class="wrap section docs-page"><a href="/docs/" class="text-link">← All guides</a>${navigation}<article class="prose">${markdown(doc.text)}</article></section>`);
 }
 await page('/docs/','Project documentation','Learn about YouthOpp’s purpose, architecture, contributions, operating practices and source policy.',`<section class="wrap section"><p class="eyebrow">UNDERSTAND THE PROJECT</p><h1 class="page-title">A few guides. The whole picture.</h1><p class="lede">Start with the purpose. Follow the data. Find your place to contribute.</p><div class="docs-grid">${docItems.map((d,i)=>`<a class="source-card doc-card" href="${d.route}"><span class="doc-number">0${i+1}</span><h2>${e(d.title)}</h2><p>${e(d.summary)}</p><span>${d.route.includes('ai-rules')?'View authoritative GitHub references':'Read the guide'} →</span></a>`).join('')}</div></section>`);
-await page('/404/','Page not found','This page could not be found.',`<section class="wrap section narrow"><h1>That opportunity is somewhere else.</h1><p>This page could not be found. Explore our current opportunities or return home.</p><a class="button" href="/">Back to home</a></section>`);routes.pop();await fs.rename(path.join(out,'404/index.html'),path.join(out,'404.html'));await fs.rm(path.join(out,'404'),{recursive:true});
+// Serve one static error document at the missing URL. Reuse the catalogue
+// search contract and real detail links without guessing a replacement.
+const alternatives = [];
+const closingDates = new Set();
+const horizon = now + 14 * 86_400_000;
+for (const record of browseRecords) {
+  const deadline = deadlineTime(record.deadline);
+  if (deadline < horizon || ['closed', 'expired'].includes(record.status)) continue;
+  const day = Number.isFinite(deadline) ? Math.floor(deadline / 86_400_000) : null;
+  if (day !== null && closingDates.has(day)) continue;
+  closingDates.add(day);
+  alternatives.push(record);
+  if (alternatives.length === 3) break;
+}
+const notice = 'This listing may have been removed, or the link may be incorrect.';
+await page('/404/', 'Page not found', notice, `
+  <section class="wrap home-intro">
+    <p class="eyebrow">404</p>
+    <h1>Page not found</h1>
+    <p>${notice} Search for another opportunity below.</p>
+    <form class="home-search" action="/opportunities/" method="get" role="search">
+      <label class="sr-only" for="missing-query">Search all opportunities</label>
+      <input id="missing-query" name="q" type="search" placeholder="Search all opportunities…">
+      <button class="button" type="submit">Search</button>
+    </form>
+    <nav class="category-tabs" aria-label="Continue browsing">
+      <a href="/opportunities/">Browse all opportunities</a>
+      <a href="/">Back to home</a>
+    </nav>
+  </section>
+  ${alternatives.length ? `<section class="wrap section" data-missing-alternatives>
+    <h2>Other opportunities</h2>${rows(alternatives)}
+  </section>` : ''}`);
 await fs.copyFile(path.join(root,'_headers'),path.join(out,'_headers'));
 const replacedDocs={
  'mission-and-product':'start-here','ai-governance':'ai-rules',
@@ -468,9 +507,6 @@ const replacedDocs={
  'contributor-scoring':''
 };
 const redirects=[`${basePath}/contributors ${basePath}/ 301`,`${basePath}/contributors/* ${basePath}/ 301`,...Object.entries(replacedDocs).flatMap(([old,target])=>[`${basePath}/docs/${old} ${basePath}/docs/${target?target+'/':''} 301`,`${basePath}/docs/${old}/ ${basePath}/docs/${target?target+'/':''} 301`])];
-for (const [from, to] of Object.entries(programmeRedirects(records, basePath))) {
-  redirects.push(`${from} ${to} 301`);
-}
 await writeRouting(out, config, limits, redirects, routes);
 await fs.cp(path.join(root,'assets'),path.join(out,'assets'),{recursive:true});await fs.writeFile(path.join(out,'assets',discoveryName),discoveryScript);await fs.writeFile(path.join(out,'assets',indexScriptName),indexScript);await fs.writeFile(path.join(out,'assets',stylesheetName),stylesheet);await fs.writeFile(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${config.url}/sitemap.xml\n`);await writeSitemaps({out,siteUrl:config.url,routes,records});await fs.writeFile(path.join(out,'llms.txt'),`# ${config.title}\n\n${config.description}\n\n${config.title} is a discovery index. Original publishers are the authority. Titles preserve source language. Missing eligibility is unknown.\n\n- [Mission](${config.url}/about/)\n- [Opportunities](${config.url}/opportunities/)\n- [Sources](${config.url}/sources/)\n- [Collection coverage](${config.url}/collection/)\n- [Source policy and corrections](${config.url}/docs/trust/)\n- [Contact](${config.url}/contact/)\n- [Contribute](${config.url}/docs/contributing/)\n\n## European opportunity guides\n\n${europeGuides.map(guide=>`- [${guide.title}](${config.url}${guide.route})`).join('\n')}\n`);await fs.writeFile(path.join(out,'build-report.json'),JSON.stringify({generated_at:catalog.generated_at,records:records.map(r=>({id:r.id,source:r.source,publisher_country:recordPublisherCountry(r),host_countries:r.host_countries,kind:r.kind||'unknown',...(r.deadlineReview ? {deadlineReview: true, reportedDeadline: r.reportedDeadline} : {})})),routes})+'\n');await fs.writeFile(path.join(out,'.nojekyll'),'');await compactJsonOutput(out);return{routes,records:records.length,out};
 }
