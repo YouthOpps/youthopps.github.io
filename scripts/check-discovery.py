@@ -142,6 +142,13 @@ class _PublisherPage(Page):
             self._field = None
 
 
+def _deadline_review(slug, row):
+    """Mirror the website's calendar-year guard on validated source data."""
+    deadline = row.get("deadline")
+    return (slug == "opportunitydesk" and isinstance(deadline, str)
+            and int(deadline[:4]) > 2100)
+
+
 def _publisher(folder, children, routes):
     """Reconcile a live source with the two files from the website's pin."""
     slug = folder.name
@@ -151,8 +158,9 @@ def _publisher(folder, children, routes):
           f"Incorrect pinned record count for {slug}")
     expected = {row["id"]: row for row in records}
     check(len(expected) == len(records), f"Duplicate pinned IDs for {slug}")
+    review = {key for key, row in expected.items() if _deadline_review(slug, row)}
     browse = {key for key, row in expected.items()
-              if row.get("kind") != "unknown"}
+              if row.get("kind") != "unknown" and key not in review}
     status = "Success" if meta["status"] == "success" else {
         "blocked": "Blocked", "failed": "Failed"}.get(meta.get("state"), "Fail")
 
@@ -184,7 +192,16 @@ def _publisher(folder, children, routes):
 
     links = {key: f"/opportunity/{key.lower()}/" for key in expected}
     check(all(links[key] in page.links for key in expected.keys() - browse),
-          f"Missing unclassified record for {slug}")
+          f"Missing indexed or under-review record for {slug}")
+    for key in sorted(review):
+        url = SITE + links[key]
+        html = get(url, "text/html").decode()
+        detail = Page(html)
+        detail.validate(url)
+        check("Deadline awaiting verification" in html and
+              expected[key]["deadline"] not in html and
+              expected[key]["url"] in detail.links,
+              f"Unverified date or missing source at {url}")
     size = int(page.collection["data-page-size"])
     check(size > 0, f"Invalid page size for {slug}")
     pages = max(1, (len(items) + size - 1) // size)
@@ -207,7 +224,8 @@ def _publisher(folder, children, routes):
     check(Counter(urls) == Counter(SITE + link for link in links.values()),
           f"Source sitemap differs for {slug}")
     return {"source": slug, "state": status, "records": len(records),
-            "results": len(browse), "pages": pages, "sitemap": len(urls),
+            "results": len(browse), "review": len(review),
+            "pages": pages, "sitemap": len(urls),
             "attempt": meta.get("last_attempt_at"),
             "success": meta.get("last_success_at")}
 

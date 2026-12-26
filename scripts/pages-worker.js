@@ -1,0 +1,45 @@
+// The static build prepends the exact collection bounds and reviewed aliases.
+const origin = 'https://youthopps.org';
+
+export default {
+  fetch(request, env) {
+    const url = new URL(request.url);
+    const www = url.hostname === 'www.youthopps.org';
+    if (!www && url.hostname !== 'youthopps.org') {
+      return env.ASSETS.fetch(request);
+    }
+
+    const path = url.pathname;
+    const pretty = path.replace(/\/index\.html$/, '/');
+    const directory = pretty.endsWith('/') ? pretty : pretty + '/';
+    const base = directory.replace(/\/page\/[1-9]\d*\/$/, '/');
+    const limit = site.limits[base];
+    const pages = url.searchParams.getAll('page');
+    let target = site.aliases[pretty] ||
+        (path.startsWith('/contributors/') ? '/' : path);
+    if (limit && pages.length) {
+      // Only a single positive decimal page on a built collection is valid.
+      const number = Number(pages[0]);
+      if (pages.length !== 1 || !/^[1-9]\d*$/.test(pages[0]) ||
+          !Number.isSafeInteger(number) || number > limit) {
+        return new Response(request.method === 'HEAD' ? null : 'Page not found', {
+          status: 404,
+          headers: {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'},
+        });
+      }
+      target = number === 1 ? base : base + 'page/' + number + '/';
+      url.searchParams.delete('page');
+    } else if (limit && directory === base + 'page/1/') {
+      target = base;
+    } else if ((www || url.protocol === 'http:') && target === path && !path.endsWith('/') &&
+        (limit || site.directories.includes(directory) ||
+        /^\/opportunity\/[\w-]+\/$/.test(directory))) {
+      target = directory;
+    }
+    if (www || url.origin !== origin || target !== path || (limit && pages.length)) {
+      // Never resolve a user-supplied path (including //host) as an origin.
+      return Response.redirect(origin + target + url.search, 301);
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

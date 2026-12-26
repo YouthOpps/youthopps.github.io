@@ -82,6 +82,19 @@ detail pages reachable from the source directory. The records stay in the
 sitemap and outside opportunity results, search counts and RSS feeds. Records
 without a `kind` field keep their existing listing behavior.
 
+### Dates awaiting verification
+
+On each import, including a retained snapshot, the website checks the
+calendar year of Opportunity Desk deadlines after date validation. Years
+after 2100 trigger review. The original source value stays in the input and
+in the build report as `reportedDeadline`. The presentation model has an
+unknown status and no usable deadline. The detail page and publisher's
+verification section keep the original link and title reachable in the
+sitemap, outside recommendations, collection indexes, guides and feeds.
+Review the original organiser's announcement before correcting a date
+through the pipeline. A subsequent valid import is evaluated afresh.
+No title-year heuristic applies to undated or rolling announcements.
+
 ## RSS subscriptions
 
 Every normal build also generates RSS 2.0 files at `/feeds/all.xml`,
@@ -139,6 +152,15 @@ for commands, verification limits and the repeatable search and AI benchmark.
 Cloudflare Pages uses Node.js 22, `npm run build`, output `dist`, and the website's `main` branch. `npm run check` runs tests, build and output verification; the website check Action runs it on PRs and main.
 
 The selected data-source revision must contain `datas/`. The local migrated data can be checked with `DATA_PATH`, but it must be published and pinned before production rollout. Live Cloudflare deployment has not been verified here.
+
+The production build includes a Cloudflare Pages advanced-mode handler
+and an invocation allowlist for collection paths and legacy aliases.
+The deployment derives page limits from the same chunks as the HTML.
+Static files and ordinary opportunity details bypass Functions. Two
+matching zone rules are required for www on those paths. The browser
+applies filters. The static site and its indexes need no database. Check the
+[routing and rollout procedure](https://github.com/YouthOpps/youthopps.github.io/blob/main/docs/operations/search-discovery.md#canonical-routing)
+before deployment, including the first HTTP response and shared quota.
 
 ## Text languages
 

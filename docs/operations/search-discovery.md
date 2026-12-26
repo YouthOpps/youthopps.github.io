@@ -19,6 +19,125 @@ Plain HTTP redirected to HTTPS with 301. The extensionless opportunities URL wit
 
 The repository documents Cloudflare Pages using Node 22, npm run build, dist and main. Zone configuration, Pages UI, verified crawler identity, WAF actions, AI Crawl Control, rate-limit events, and Google and Bing index coverage require owner access. Review Security Events and AI Crawl Control by path, verified bot category and action. Check both allow and challenge/block events. Keep search bots and user-triggered fetches independent of GPTBot and ClaudeBot training/crawling policy. The candidate preserves the existing robots policy. A wildcard allows cooperative bots unless overridden elsewhere. See [Cloudflare bot reference](https://developers.cloudflare.com/ai-crawl-control/reference/bots/) and [OpenAI crawler documentation](https://developers.openai.com/api/docs/bots).
 
+## Canonical routing
+
+The production build emits a [Pages advanced-mode handler](https://developers.cloudflare.com/pages/functions/advanced-mode/)
+in `dist/_worker.js`. It handles only `youthopps.org` and `www.youthopps.org`.
+All other hosts, including preview deployments, use `env.ASSETS.fetch`.
+The existing static redirect file remains available. The handler also
+receives the same mappings because [Pages redirect rules](https://developers.cloudflare.com/pages/configuration/redirects/)
+alone cannot combine query-based pagination with host consolidation.
+
+* Keep both custom domains on the same deployment and Always Use HTTPS on.
+  Use the literal origin `https://youthopps.org`, a reviewed alias or the
+  original path, and the original parameters except a consumed `page`.
+  Never redirect an unknown detail to the home page or a category.
+* On built collections accept one positive decimal page without leading
+  zeroes. Page one uses the base directory. The last generated page is the
+  upper bound. Invalid, duplicate or out-of-range values return a non-cacheable
+  404. Other endpoints retain their query. Client filters can narrow the
+  result further. The browser then replaces an unavailable filtered page
+  with its last matching page and keeps filter state.
+* Two undated grants.at overviews changed identifiers in data-source
+  [dc93af1e](https://github.com/YouthOpps/data-source/commit/dc93af1e4783f2c4942a7566fa976202f6c3239a)
+  and [ff804d80](https://github.com/YouthOpps/data-source/commit/ff804d8069df8856fe989a4451f4f17c19fa5d68).
+  They describe the same programmes and make no application claim. Each
+  build rechecks the approved ID, source URL, title, type, status, absence
+  of a deadline and absence of the old ID. Retire a rule if its target
+  changes. Never infer a new rule from a matching title alone.
+
+### Static paths and zone prerequisites
+
+The generated [Functions route list](https://developers.cloudflare.com/pages/functions/routing/)
+includes the prefixes `/opportunities`, `/countries`, `/sources`, `/docs`,
+`/contributors` and the two old programme IDs. Ordinary details, the home
+page, assets, feeds, sitemaps and build reports stay static. The two www
+rules below must be in place for host consolidation on these static paths.
+Do not roll out this build alone. Confirm [shared Workers and Functions
+capacity](https://developers.cloudflare.com/pages/functions/pricing/).
+Prefer fail open for this public index to keep static pages available if
+capacity runs out. At that point some redirects will not run. HTTPS
+enforcement must remain independent of Function availability.
+
+Run `node scripts/zone-rules.mjs dist/build-report.json` locally. Keep the
+output outside dist. It contains ten **disabled** Single Redirect drafts,
+in priority order. Do not replace an existing ruleset. The last two handle
+www directories and static paths. Exclusions leave the dynamic cases to
+Pages. The first eight are optional HTTP shortcuts for GET and HEAD with
+one literal page parameter, in any position, on these slash-terminated
+bases only.
+
+* `/opportunities/`
+* `/opportunities/grants/`
+* `/opportunities/grants/from/at/`
+* `/countries/unknown/`
+* `/sources/`
+
+The shortcuts use explicit built page numbers and a fixed HTTPS origin.
+Each group of page numbers lists only the collections that reach its
+upper bound. A gap ends the range. Regenerate on every build and check
+the 4,096-character expression limit before any change.
+Preserve query is off for them because their target already contains the
+remaining parameters. Both www rules preserve the original query. The
+[dynamic redirect settings](https://developers.cloudflare.com/rules/url-forwarding/single-redirects/settings/)
+and [function restrictions](https://developers.cloudflare.com/ruleset-engine/rules-language/functions/)
+apply. Keep these drafts disabled until the zone editor accepts each
+expression, the release matches the draft and the owner has checked
+capacity, existing rules and execution order. Regenerate on every data
+sync. If a target is about to disappear, withdraw its shortcut before
+switching releases. If this cannot be coordinated, leave shortcuts off.
+
+Run `node scripts/bulk-rules.mjs dist` for the separate account-level
+[Bulk Redirect](https://developers.cloudflare.com/rules/url-forwarding/bulk-redirects/how-it-works/)
+draft. This review file contains a list definition, its items and one
+disabled rule. Keep it outside dist. The two reviewed grants.at aliases
+must still appear in the same build's redirect file, with both slash
+forms and a real target. Each alias has four exact sources covering both
+hostnames. Scheme-free sources match HTTP and HTTPS. Only GET and HEAD
+are selected. Keep query preservation on, subdomains and subpaths off.
+Withdraw mappings before any alias or destination changes.
+
+Check existing list names, conflicting entries and remaining account
+capacity for one new list, one rule and up to eight entries. Never
+overwrite an existing list. The [Free limits and execution order](https://developers.cloudflare.com/rules/url-forwarding/)
+apply separately to ten zone rules and the shared account quota. Single
+Redirects run before Bulk Redirects. Keep both alias exclusions in the
+www rules and check for intervening URL rewrites. A successful Single
+Redirect alone cannot establish the timing of the Bulk phase.
+
+[Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)
+can add a hop. Redirect product ordering alone does not establish order
+relative to that setting. Test first in the provider's [Rules simulator](https://developers.cloudflare.com/rules/simulator/),
+then require actual GET and HEAD evidence after an authorised change.
+Do not weaken HTTPS protection to meet a hop target. An earlier upgrade,
+an unlisted HTTP page query or a missing Bulk rule can still take two hops.
+Do not certify a universal one-hop HTTP migration in those conditions.
+
+### Verification and rollback
+
+Run `npm run check` and `python3 scripts/check-discovery.py --build dist`.
+After an authorised rollout, check the first response without following
+redirects, then check the full chain and compare the final canonical with
+the clean path. Repeat with GET and HEAD and with both schemes and hosts.
+
+```sh
+curl -sSI 'http://www.youthopps.org/opportunities/grants/?page=10&country=AT'
+curl -sSL -o /dev/null -w '%{num_redirects} %{http_code} %{url_effective}\n' 'https://www.youthopps.org/opportunities/?page=311'
+```
+
+Expect one 301 with the filters intact and a final 200 for a generated
+page. Recheck the latest page count before probing 311. A direct HTTPS
+canonical must have zero redirects. Confirm page one, page two, the last
+page, one beyond it, duplicate and malformed values, missing details,
+reviewed replacements, RSS content types and the custom 404. If results
+diverge, disable the new Bulk rule and the eight new HTTP shortcuts.
+Remove only the dedicated list after checking references. Restore the last good
+Pages deployment, its matching data pin and its previous zone rules.
+Remove only the new www rules after restoring the old deployment.
+Keep HTTPS enforcement and DNS untouched. Recheck HTTPS for unrelated
+paths, 404s, feeds, canonical pages and publisher coverage. Previously
+cached permanent redirects may outlive rollback.
+
 ## Priorities and root causes
 
 | Priority | Evidence and likely effect | Candidate or follow-up |

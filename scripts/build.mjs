@@ -4,8 +4,9 @@ import {markdown} from './docs.mjs';
 export {markdown} from './docs.mjs';
 import {writeFeeds, feedPath} from './feeds.mjs';
 import {writeSitemaps} from './sitemaps.mjs';
+import {programmeRedirects, writeRouting} from './routes.mjs';
 import {loadData, compareDeadlines, deadlineTime} from './data.mjs';
-import {isExpired} from '../assets/discovery.js';
+import {isExpired, pageNumbers} from '../assets/discovery.js';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
@@ -75,7 +76,8 @@ const catalog=await loadData(options.input||process.env.DATA_PATH||path.join(roo
 if(!Number.isInteger(config.pageSize)||config.pageSize<1)throw new Error('Invalid page size');
 const now = Date.parse(catalog.generated_at);
 const records=[...catalog.opportunities].sort((a, b) => compareDeadlines(a, b, now));
-const browseRecords=records.filter(r=>r.kind!=='unknown');
+const browseRecords = records.filter(r => r.kind !== 'unknown' && !r.deadlineReview);
+const limits = {};
 const sources=catalog.sources;const sourceAlphabetic=(a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'})||a.id.localeCompare(b.id);const directory=[...sources].sort(sourceAlphabetic);
 const out=options.out||path.join(root,'dist');
 await checkOutput(out,options.input||process.env.DATA_PATH||path.join(root,'data-source/datas'));
@@ -171,10 +173,12 @@ const recordKinds=r=>{
  return kinds.filter(kind=>Object.hasOwn(kindDefinitions,kind)).map(kind=>kindDefinitions[kind]);
 };
 const kindNotice=r=>recordKinds(r).map(kind=>`<p class="small"><span class="tag">${e(kind.label)}</span> ${e(kind.note)}</p>`).join('');
-const detailAction = record => recordKinds(record)[0]?.action ||
+const detailAction = record => record.deadlineReview ?
+    'Read the source announcement ↗' : recordKinds(record)[0]?.action ||
     'View original opportunity ↗';
 const detailDescription=r=>r.summary.trim()||recordKinds(r)[0]?.note||'Original-source opportunity information. Confirm dates, eligibility and application details with the publisher.';
 const deadline = record => {
+  if (record.deadlineReview) return '<span>Unverified</span>';
   const expired = isExpired(deadlineTime(record.deadline), now);
   const date = record.deadline ?
       `<time datetime="${e(record.deadline)}">${e(deadlineLabel(record.deadline))}</time>` :
@@ -218,7 +222,23 @@ async function indexFile(items){
  return `${basePath}/assets/${name}`;
 }
 const collectionAttrs=(base,index,current=0)=>`class="collection" data-base="${e(basePath+base)}" data-index="${e(index)}" data-page="${current+1}" data-page-size="${config.pageSize}"`;
-function pagination(total,current,base){const link=(index,label=index+1)=>`<a ${index===current?'aria-current="page"':''} href="${index===0?base:`${base}page/${index+1}/`}">${label}</a>`;const visible=new Set([0,total-1]);for(let n=Math.max(0,current-2);n<=Math.min(total-1,current+2);n++)visible.add(n);let previous=-1;const parts=[];if(current>0)parts.push(link(current-1,'← Previous'));for(const n of [...visible].sort((a,b)=>a-b)){if(n-previous>1)parts.push('<span class="pagination-ellipsis" aria-hidden="true">…</span>');parts.push(link(n));previous=n;}if(current<total-1)parts.push(link(current+1,'Next →'));return parts.join('');}
+function pagination(total, current, base) {
+  function link(index, label = index + 1, rel = '') {
+    const href = index === 0 ? base : `${base}page/${index + 1}/`;
+    const active = index === current ? ' aria-current="page"' : '';
+    const relation = rel ? ` rel="${rel}"` : '';
+    return `<a${active}${relation} href="${href}">${label}</a>`;
+  }
+  const parts = [];
+  if (current > 0) parts.push(link(current - 1, '← Previous', 'prev'));
+  for (const number of pageNumbers(total, current + 1)) {
+    parts.push(number === null ?
+        '<span class="pagination-ellipsis" aria-hidden="true">…</span>' :
+        link(number - 1));
+  }
+  if (current + 1 < total) parts.push(link(current + 1, 'Next →', 'next'));
+  return parts.join('');
+}
 const resultsStatus=(length,current,total)=>`<div class="result-bar"><strong class="result-count">${length} results</strong><span class="page-count">Page ${current+1} of ${total}</span></div><p class="filter-status small" role="status" aria-live="polite"></p><p class="no-results" ${length?'hidden':''}>No matching results. Try another search or clear the filters.</p>`;
 const recentSources=[...sources].sort((a,b)=>{
  const timestamp=s=>Date.parse(s.last_attempt_at||s.last_checked_at||s.last_success_at||'')||0;
@@ -239,6 +259,7 @@ async function listing(base,title,items,intro=''){
  const selectedCategory=categories.find(c=>base.startsWith(`/opportunities/${c}/`));const countryBase=selectedCategory?`/opportunities/${selectedCategory}/`:'/countries/';
  const publisherBase = selectedCategory ? `/opportunities/${selectedCategory}/from/` : '/opportunities/from/';
  const chunks=paginate(items,config.pageSize);const index=await indexFile(items.map(indexedRecord));
+ limits[base] = chunks.length;
  for(let i=0;i<chunks.length;i++){
   const route=i===0?base:`${base}page/${i+1}/`;
   const pageTitle = i === 0 ? title : `${title} – Page ${i + 1}`;
@@ -317,7 +338,8 @@ async function sourceListing(base,title,items){
  items=[...items].sort(sourceAlphabetic);
  const index=await indexFile(items.map(s=>({html:sourceCard(s),search:JSON.stringify(s),country:publisherCountry(s)||'unknown',status:sourceCollectionState(s).status})));
  const chunks=paginate(items,config.pageSize);
- for(let i=0;i<chunks.length;i++)await page(i===0?base:`${base}page/${i+1}/`,title,'Explore original publishers by their country.',`<section class="wrap section"><p class="eyebrow">FOLLOW THE ORIGINAL</p><h1 class="page-title">${e(title)}</h1><p class="lede">Original publishers, their public information and collection results. A successful collection does not mean applications are open.</p><nav class="publisher-countries" aria-label="Publisher countries"><a href="/sources/">All sources</a>${directoryCountryLinks}<a href="/sources/countries/international/">International / unspecified</a></nav><div ${collectionAttrs(base,index,i)}>${controls(items,true)}${resultsStatus(items.length,i,chunks.length)}<div class="source-grid collection-results">${chunks[i].map(sourceCard).join('')}</div><nav class="pagination" aria-label="Source pages">${pagination(chunks.length,i,base)}</nav></div><p>Publishers can <a href="/docs/trust/#source-removal">request removal or correction</a>.</p></section>`);
+ limits[base] = chunks.length;
+ for(let i=0;i<chunks.length;i++)await page(i===0?base:`${base}page/${i+1}/`,i === 0 ? title : `${title} – Page ${i + 1}`,'Explore original publishers by their country.',`<section class="wrap section"><p class="eyebrow">FOLLOW THE ORIGINAL</p><h1 class="page-title">${e(title)}</h1><p class="lede">Original publishers, their public information and collection results. A successful collection does not mean applications are open.</p><nav class="publisher-countries" aria-label="Publisher countries"><a href="/sources/">All sources</a>${directoryCountryLinks}<a href="/sources/countries/international/">International / unspecified</a></nav><div ${collectionAttrs(base,index,i)}>${controls(items,true)}${resultsStatus(items.length,i,chunks.length)}<div class="source-grid collection-results">${chunks[i].map(sourceCard).join('')}</div><nav class="pagination" aria-label="Source pages">${pagination(chunks.length,i,base)}</nav></div><p>Publishers can <a href="/docs/trust/#source-removal">request removal or correction</a>.</p></section>`);
 }
 await sourceListing('/sources/','A world of sources.',directory);
 await page('/sources/countries/','Sources by country','Find opportunity publishers by country.',`<section class="wrap section"><h1 class="page-title">Sources by country</h1><p class="lede">Country describes the publisher, not the destination or eligibility of every opportunity.</p><div class="source-grid">${publisherCountries.map(c=>`<a class="source-card doc-card" href="/sources/countries/${slug(c)}/"><h2>${e(countryName(c))}</h2><span>${directory.filter(s=>publisherCountry(s)===c).length} sources →</span></a>`).join('')}<a class="source-card doc-card" href="/sources/countries/international/"><h2>International / unspecified</h2><span>${directory.filter(s=>!publisherCountry(s)).length} sources →</span></a></div></section>`);
@@ -332,13 +354,24 @@ function indexedSourcePages(pages) {
       `<p>${e(kindDefinitions.unknown.note)}</p><ul>${links.join('')}</ul></section>`;
 }
 
-const indexedPages = records.filter(record => record.kind === 'unknown');
+function reviewSection(items) {
+  if (!items.length) return '';
+  const links = items.map(record =>
+    `<li><a href="/opportunity/${slug(record.id)}/" lang="${e(record.language || 'und')}">${e(record.title)}</a></li>`);
+  return '<section class="prose" aria-labelledby="deadline-review">' +
+      '<h2 id="deadline-review">Deadlines awaiting verification</h2>' +
+      '<p>These announcements have unverified dates. Check with the original ' +
+      'organiser before relying on them.</p><ul>' + links.join('') + '</ul></section>';
+}
+const indexedPages = records.filter(r => r.kind === 'unknown' && !r.deadlineReview);
+const reviews = records.filter(record => record.deadlineReview);
 for (const source of sources) {
   const pages = indexedPages.filter(record => record.source === source.id);
+  const pending = reviews.filter(record => record.source === source.id);
   await listing(`/sources/publisher/${slug(source.id)}/`,
       `${source.name} — opportunities`,
       browseRecords.filter(record => record.source === source.id),
-      sourceCard(source) + indexedSourcePages(pages));
+      sourceCard(source) + indexedSourcePages(pages) + reviewSection(pending));
 }
 await page('/contact/','Contact','How to contact and collaborate with YouthOpp.',`<section class="wrap section narrow"><p class="eyebrow">CONTACT & SUPPORT</p><h1 class="page-title">Start in public when you can.</h1><p class="lede">GitHub is our primary communication channel so questions, decisions and improvements stay visible and reusable.</p><div class="prose"><h2>youthopps.org</h2><p>For the site, search, design and documentation: <a href="https://github.com/YouthOpps/youthopps.github.io/discussions">Discussions — questions and ideas</a> · <a href="https://github.com/YouthOpps/youthopps.github.io/issues/new">Report a site bug</a>.</p><h2>data-pipeline</h2><p><a href="https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas">Suggest a source or ask about data collection</a> · <a href="https://github.com/YouthOpps/data-pipeline/issues/new">Report an adapter or collection bug, propose an improvement or correct data</a>.</p><p>If you publish your own opportunities, <a href="/docs/contributing/#integrate-your-own-website">contribute a source integration</a> using your public API, feed or website.</p><h2>Email</h2><p>When GitHub is not suitable, especially for private or sensitive communication, email <a href="mailto:contact@youthopps.org">contact@youthopps.org</a>.</p><p>Do not publish personal, confidential or sensitive information in Discussions or Issues.</p></div></section>`);
 await page('/bot/', 'YouthOppsBot',
@@ -435,8 +468,11 @@ const replacedDocs={
  'contributor-scoring':''
 };
 const redirects=[`${basePath}/contributors ${basePath}/ 301`,`${basePath}/contributors/* ${basePath}/ 301`,...Object.entries(replacedDocs).flatMap(([old,target])=>[`${basePath}/docs/${old} ${basePath}/docs/${target?target+'/':''} 301`,`${basePath}/docs/${old}/ ${basePath}/docs/${target?target+'/':''} 301`])];
-await fs.writeFile(path.join(out,'_redirects'),redirects.join('\n')+'\n');
-await fs.cp(path.join(root,'assets'),path.join(out,'assets'),{recursive:true});await fs.writeFile(path.join(out,'assets',discoveryName),discoveryScript);await fs.writeFile(path.join(out,'assets',indexScriptName),indexScript);await fs.writeFile(path.join(out,'assets',stylesheetName),stylesheet);await fs.writeFile(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${config.url}/sitemap.xml\n`);await writeSitemaps({out,siteUrl:config.url,routes,records});await fs.writeFile(path.join(out,'llms.txt'),`# ${config.title}\n\n${config.description}\n\n${config.title} is a discovery index. Original publishers are the authority. Titles preserve source language. Missing eligibility is unknown.\n\n- [Mission](${config.url}/about/)\n- [Opportunities](${config.url}/opportunities/)\n- [Sources](${config.url}/sources/)\n- [Collection coverage](${config.url}/collection/)\n- [Source policy and corrections](${config.url}/docs/trust/)\n- [Contact](${config.url}/contact/)\n- [Contribute](${config.url}/docs/contributing/)\n\n## European opportunity guides\n\n${europeGuides.map(guide=>`- [${guide.title}](${config.url}${guide.route})`).join('\n')}\n`);await fs.writeFile(path.join(out,'build-report.json'),JSON.stringify({generated_at:catalog.generated_at,records:records.map(r=>({id:r.id,source:r.source,publisher_country:recordPublisherCountry(r),host_countries:r.host_countries,kind:r.kind||'unknown'})),routes})+'\n');await fs.writeFile(path.join(out,'.nojekyll'),'');await compactJsonOutput(out);return{routes,records:records.length,out};
+for (const [from, to] of Object.entries(programmeRedirects(records, basePath))) {
+  redirects.push(`${from} ${to} 301`);
+}
+await writeRouting(out, config, limits, redirects, routes);
+await fs.cp(path.join(root,'assets'),path.join(out,'assets'),{recursive:true});await fs.writeFile(path.join(out,'assets',discoveryName),discoveryScript);await fs.writeFile(path.join(out,'assets',indexScriptName),indexScript);await fs.writeFile(path.join(out,'assets',stylesheetName),stylesheet);await fs.writeFile(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${config.url}/sitemap.xml\n`);await writeSitemaps({out,siteUrl:config.url,routes,records});await fs.writeFile(path.join(out,'llms.txt'),`# ${config.title}\n\n${config.description}\n\n${config.title} is a discovery index. Original publishers are the authority. Titles preserve source language. Missing eligibility is unknown.\n\n- [Mission](${config.url}/about/)\n- [Opportunities](${config.url}/opportunities/)\n- [Sources](${config.url}/sources/)\n- [Collection coverage](${config.url}/collection/)\n- [Source policy and corrections](${config.url}/docs/trust/)\n- [Contact](${config.url}/contact/)\n- [Contribute](${config.url}/docs/contributing/)\n\n## European opportunity guides\n\n${europeGuides.map(guide=>`- [${guide.title}](${config.url}${guide.route})`).join('\n')}\n`);await fs.writeFile(path.join(out,'build-report.json'),JSON.stringify({generated_at:catalog.generated_at,records:records.map(r=>({id:r.id,source:r.source,publisher_country:recordPublisherCountry(r),host_countries:r.host_countries,kind:r.kind||'unknown',...(r.deadlineReview ? {deadlineReview: true, reportedDeadline: r.reportedDeadline} : {})})),routes})+'\n');await fs.writeFile(path.join(out,'.nojekyll'),'');await compactJsonOutput(out);return{routes,records:records.length,out};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))console.log(await build());
 

@@ -75,7 +75,21 @@ export async function loadData(datasPath) {
   sources.push({...clean,id:entry.name,source:entry.name,name,description:typeof clean.description==='string'?clean.description:null,website_url:website,publisher_country:country});
   for(const record of records) {
    validateRecord(record,ids,file);
-   opportunities.push({...record,source:entry.name,publisher_country:record.publisher_country??country});
+   const item = {...record, source: entry.name,
+     publisher_country: record.publisher_country ?? country};
+   // The article may contain a valid calendar date with a mistyped century.
+   // Re-evaluate the source value on every import, including last-good data.
+   item.deadlineReview = entry.name === 'opportunitydesk' &&
+       Number(record.deadline?.slice(0, 4)) > 2100;
+   if (item.deadlineReview) {
+     item.reportedDeadline = record.deadline;
+     item.deadline = null;
+     item.status = 'unknown';
+     item.summary = 'Deadline awaiting verification. This listing is excluded ' +
+         'from recommendations until the original organiser confirms the date.';
+     item.summary_language = 'en';
+   }
+   opportunities.push(item);
   }
  }
  const now = Date.now();
