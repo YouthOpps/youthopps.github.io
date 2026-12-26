@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {deadlineTime, loadData} from './data.mjs';
+import {verifyRouting} from './verify-routing.mjs';
 const out=process.argv[2]||'dist';
 const catalog=await loadData(process.env.DATA_PATH||'data-source/datas');
 const report=JSON.parse(await fs.readFile(path.join(out,'build-report.json'),'utf8'));
 const records=catalog.opportunities;
 const builtAt = Date.parse(report.generated_at);
-const deadlines = {upcoming: 0, elapsed: 0, unknown: 0, upstreamFutureExpired: 0};
+const deadlines = {upcoming: 0, elapsed: 0, unknown: 0, review: 0, upstreamFutureExpired: 0};
 const renderedIds = new Set(report.records.map(record => record.id));
 if(report.records.length!==records.length||renderedIds.size!==records.length)throw Error('Build lost or duplicated catalog records');
 for(const record of records){
@@ -17,7 +18,13 @@ for(const record of records){
  if (html.includes('<span class="expiry-label">Expired</span>') !== expired) {
    throw Error(`Incorrect static expiry label: ${record.id}`);
  }
- if (!Number.isFinite(deadline)) deadlines.unknown++;
+ if (record.deadlineReview) {
+   if (!html.includes('Deadline awaiting verification') ||
+       html.includes(record.reportedDeadline) || html.includes('data-deadline=')) {
+     throw Error(`Unverified deadline presented as fact: ${record.id}`);
+   }
+   deadlines.review++;
+ } else if (!Number.isFinite(deadline)) deadlines.unknown++;
  else if (expired) deadlines.elapsed++;
  else {
    deadlines.upcoming++;
@@ -26,6 +33,9 @@ for(const record of records){
  if(!html.includes('row-title')&&!html.includes('page-title'))throw Error('Empty opportunity detail');
 }
 for(const route of report.routes)await fs.access(path.join(out,route,'index.html'));
+if (!process.env.SITE_URL || process.env.SITE_URL === 'https://youthopps.org') {
+  await verifyRouting(out, report.routes);
+}
 for(const country of [...new Set(report.records.filter(r=>r.kind!=='unknown').map(r=>r.publisher_country).filter(Boolean))]){
  const route=`/opportunities/from/${country.toLowerCase()}/`;
  if(!report.routes.includes(route))throw Error('Missing publisher country record collection');

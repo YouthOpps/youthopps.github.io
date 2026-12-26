@@ -63,6 +63,7 @@ for (const collection of document.querySelectorAll('.collection')) {
  const results = collection.querySelector('.collection-results');
  const status = collection.querySelector('.filter-status');
  const navigation = collection.querySelector('.pagination');
+ const baseTitle = document.title.replace(/ – Page \d+ · /, ' · ');
  const fields = [...form.querySelectorAll('input[name],select[name]')];
  let currentPage = Number(collection.dataset.page);
  let expiryState;
@@ -90,12 +91,17 @@ for (const collection of document.querySelectorAll('.collection')) {
  const restore = () => {
   const params = new URLSearchParams(location.search);
   for (const field of fields) field.value = params.get(field.name) || '';
-  currentPage = Number(params.get('page')) || Number(location.pathname.match(/\/page\/(\d+)\/$/)?.[1]) || 1;
+  currentPage = Number(location.pathname.match(/\/page\/(\d+)\/$/)?.[1]) || 1;
  };
  const urlFor = page => {
-  const url = new URL(collection.dataset.base, location.origin);
-  for (const [key,value] of Object.entries(readState())) if(value) url.searchParams.set(key,value);
-  if(page > 1) url.searchParams.set('page',String(page));
+  const suffix = page > 1 ? `page/${page}/` : '';
+  const url = new URL(collection.dataset.base + suffix, location.origin);
+  url.search = location.search;
+  url.searchParams.delete('page');
+  for (const [key, value] of Object.entries(readState())) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
   return url;
  };
  const load = () => {
@@ -117,6 +123,7 @@ for (const collection of document.querySelectorAll('.collection')) {
    expiryState = items.map(item => isExpired(item.deadline, now)).join(',');
    const filtered = filterItems(sortOpportunities(items, now), readState());
    const page = pageSlice(filtered, currentPage, Number(collection.dataset.pageSize));
+   if (currentPage !== page.current) historyMode = 'replace';
    currentPage = page.current;
    // These fragments are generated and escaped by our build, not browser input.
    results.innerHTML = page.items.map(item => item.html).join('');
@@ -124,8 +131,9 @@ for (const collection of document.querySelectorAll('.collection')) {
    collection.querySelector('.page-count').textContent = `Page ${currentPage} of ${page.total}`;
    collection.querySelector('.no-results').hidden = filtered.length !== 0;
    navigation.replaceChildren();
-   const addLink = (number, title) => {
+   const addLink = (number, title, rel) => {
     const link = document.createElement('a');
+    if (rel) link.rel = rel;
     link.href = urlFor(number).href;
     link.textContent = title || String(number);
     if (number === currentPage) link.setAttribute('aria-current','page');
@@ -135,13 +143,17 @@ for (const collection of document.querySelectorAll('.collection')) {
     });
     navigation.append(link);
    };
-   if(currentPage>1) addLink(currentPage-1,'← Previous');
+   if(currentPage>1) addLink(currentPage-1,'← Previous', 'prev');
    for(const number of pageNumbers(page.total,currentPage)) {
     if(number===null) { const ellipsis=document.createElement('span');ellipsis.textContent='…';ellipsis.setAttribute('aria-hidden','true');navigation.append(ellipsis); }
     else addLink(number);
    }
-   if(currentPage<page.total) addLink(currentPage+1,'Next →');
+   if(currentPage<page.total) addLink(currentPage+1,'Next →', 'next');
    if(historyMode) history[historyMode==='push'?'pushState':'replaceState'](null,'',urlFor(currentPage));
+   const canonical = document.querySelector('link[rel="canonical"]');
+   canonical.href = new URL(urlFor(currentPage).pathname, canonical.href).href;
+   document.title = currentPage === 1 ? baseTitle :
+       baseTitle.replace(/ · ([^·]+)$/, ` – Page ${currentPage} · $1`);
    status.textContent = `${filtered.length} results. Page ${currentPage} of ${page.total}.`;
    updateExpiry();
   } catch {
