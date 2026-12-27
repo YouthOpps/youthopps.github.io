@@ -206,6 +206,22 @@ function controls(items,isSources=false){
  const countryOptions=countries.map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided');
  return `<form class="index-search" role="search"><label class="search-field">Search ${isSources?'sources':'opportunities'}<input name="q" type="search" placeholder="Search this collection…" autocomplete="off"></label>${select('country','Publisher country',countryOptions)}${isSources?select('status','Collection status',option('success','Success')+option('fail','Failed')+option('blocked','Blocked')):select('destination','Destination',[...new Set(items.flatMap(r=>r.host_countries))].sort().map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided'))}<button class="button" type="submit">Search</button>${isSources?'':`<details class="more-filters"><summary>More filters</summary><div>${select('category','Category',categories.map(c=>option(c,label(c))).join(''))}${select('source','Source',sources.filter(s=>items.some(r=>r.source===s.id)).map(s=>option(s.id,s.name)).join(''))}${select('eligible','Applicant country',[...new Set(items.flatMap(r=>r.eligible_countries))].sort().map(c=>option(c,countryName(c))).join('')+option('unknown','Not provided'))}</div></details>`}<button type="reset" class="reset-filters">Clear filters</button></form><p class="search-note">Search covers this entire collection. Country of the publisher, destination and applicant eligibility are separate.</p><noscript><p class="notice">Enable JavaScript to search and filter. All listings and numbered pages remain available below.</p></noscript>`;
 }
+// Publish only discovery fields, using the same routes and expiry policy as the site.
+const mcpRecords = browseRecords.map(record => ({
+  path: `/opportunity/${slug(record.id)}/`,
+  title: record.title,
+  publisher: sourceName(record),
+  original: safeUrl(record.url),
+  categories: recordCategories(record),
+  destinations: record.host_countries,
+  deadline: record.deadline || null,
+  expires: Number.isFinite(deadlineTime(record.deadline)) ? deadlineTime(record.deadline) : null,
+}));
+await fs.writeFile(path.join(out, 'mcp-v1.json'), JSON.stringify({
+  generated: catalog.generated_at,
+  records: mcpRecords,
+}));
+
 const indexedRecord = record => {
   const time = deadlineTime(record.deadline);
   return {
