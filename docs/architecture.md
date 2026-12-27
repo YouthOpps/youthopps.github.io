@@ -2,6 +2,16 @@
 
 Three projects move information from publishers to a static website. A separate AI workspace guides development.
 
+## Search with an AI assistant (MCP)
+
+In a compatible assistant, add a remote Streamable HTTP server with no authentication. Copy this server address into the connection settings.
+
+`https://mcp.youthopps.org/mcp`
+
+Try asking for five internships in Germany with known upcoming deadlines. The read-only search tool returns YouthOpps links and original publishers. Check eligibility and dates with the publisher. Keep personal information out of search terms.
+
+Each website build creates a static search index at /mcp-v1.json. The [MCP server](https://github.com/YouthOpps/mcp-server) reads that public snapshot and checks deadlines at query time. Updates may take a few minutes after publication.
+
 ```flow
 caption: From a publisher to a reader
 Publisher | Original opportunity information
