@@ -1,3 +1,6 @@
+import {
+  categoryGuidance, categoryTitles, collectionDescription, groupLocations, textLanguage,
+} from './collection-discovery.mjs';
 import {europeGuides, hasEuropeanDestination} from './europe-guides.mjs';
 import {compactJsonOutput} from './json-output.mjs';
 import {markdown} from './docs.mjs';
@@ -6,7 +9,7 @@ import {writeFeeds, feedPath} from './feeds.mjs';
 import {writeSitemaps} from './sitemaps.mjs';
 import {writeRouting} from './routes.mjs';
 import {loadData, compareDeadlines, deadlineTime} from './data.mjs';
-import {isExpired, pageNumbers} from '../assets/discovery.js';
+import {isExpired, pageNumbers, resultCount} from '../assets/discovery.js';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
@@ -75,7 +78,10 @@ config.url=config.url.replace(/\/$/,'');const basePath=new URL(config.url).pathn
 const catalog=await loadData(options.input||process.env.DATA_PATH||path.join(root,'data-source/datas'));
 if(!Number.isInteger(config.pageSize)||config.pageSize<1)throw new Error('Invalid page size');
 const now = Date.parse(catalog.generated_at);
-const records=[...catalog.opportunities].sort((a, b) => compareDeadlines(a, b, now));
+const records = catalog.opportunities.map(record => ({
+  ...record,
+  language: textLanguage(record.language),
+})).sort((a, b) => compareDeadlines(a, b, now));
 const browseRecords = records.filter(r => r.kind !== 'unknown' && !r.deadlineReview);
 const limits = {};
 const sources=catalog.sources;const sourceAlphabetic=(a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'})||a.id.localeCompare(b.id);const directory=[...sources].sort(sourceAlphabetic);
@@ -92,12 +98,25 @@ const publisherCountry=s=>/^[A-Z]{2}$/.test(s?.publisher_country||s?.country||''
 const publisherCountries=[...new Set([...directory.map(publisherCountry),...records.map(r=>r.publisher_country)].filter(c=>/^[A-Z]{2}$/.test(c||'')))].sort((a,b)=>countryName(a).localeCompare(countryName(b)));
 await writeFeeds({out, records: browseRecords, sources, countries: publisherCountries, config});
 const directoryCountryLinks=publisherCountries.map(c=>`<a href="/sources/countries/${slug(c)}/">${e(countryName(c))}</a>`).join('');
-const countryCounts=new Map(publisherCountries.map(country=>[country,0]));
-for(const record of browseRecords){const country=record.publisher_country;if(countryCounts.has(country))countryCounts.set(country,countryCounts.get(country)+1);}
-const countryLogs=publisherCountries.map(country=>Math.log1p(countryCounts.get(country)));
+const recordSource = record => sources.find(source => source.id === record.source);
+const recordPublisherCountry = record => /^[A-Z]{2}$/.test(record.publisher_country || '') ?
+    record.publisher_country : publisherCountry(recordSource(record));
+const allLocations = groupLocations(browseRecords, recordPublisherCountry);
+const categoryGroups = new Map(categories.map(category => {
+  const items = browseRecords.filter(record => recordCategories(record).includes(category));
+  return [category, {items, ...groupLocations(items, recordPublisherCountry)}];
+}));
+const countryCounts = new Map(publisherCountries
+    .filter(code => allLocations.publishers.has(code))
+    .map(code => [code, allLocations.publishers.get(code).length]));
+const countryLogs = Array.from(countryCounts.values(), count => Math.log1p(count));
 const minCountryLog=countryLogs.length?Math.min(...countryLogs):0,maxCountryLog=countryLogs.length?Math.max(...countryLogs):0;
 const countryFontSize=count=>Math.round(13+9*(maxCountryLog>minCountryLog?(Math.log1p(count)-minCountryLog)/(maxCountryLog-minCountryLog):0));
-const publisherCountryLinks=publisherCountries.map(country=>{const count=countryCounts.get(country);const name=countryName(country);return `<a href="/opportunities/from/${slug(country)}/" style="font-size:${countryFontSize(count)}px" title="${e(name)}: ${count} opportunities" aria-label="${e(name)}, ${count} opportunities">${e(name)}</a>`;}).join('');
+const publisherCountryLinks = Array.from(countryCounts, ([country, count]) => {
+  const name = e(countryName(country));
+  const quantity = count === 1 ? '1 opportunity' : `${count} opportunities`;
+  return `<a href="/opportunities/from/${slug(country)}/" style="font-size:${countryFontSize(count)}px" title="${name}: ${quantity}" aria-label="${name}, ${quantity}">${name}</a>`;
+}).join('');
 const json=value=>JSON.stringify(value).replace(/</g,'\\u003c');
 const navigation=config.navigation;
 const supportCredit = config.supporter ?
@@ -137,8 +156,6 @@ if (missing) {
 }
 const dest=path.join(out,route,'index.html');await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,html);routes.push(route);
 }
-const recordSource=r=>sources.find(s=>(s.id||s.source)===r.source);
-const recordPublisherCountry=r=>/^[A-Z]{2}$/.test(r.publisher_country||'')?r.publisher_country:publisherCountry(recordSource(r));
 const sourceName=r=>recordSource(r)?.name||r.source||'Original source';
 const sourceInstitution = record => {
   const displayName = recordSource(record)?.display_name;
@@ -183,7 +200,26 @@ const kindNotice=r=>recordKinds(r).map(kind=>`<p class="small"><span class="tag"
 const detailAction = record => record.deadlineReview ?
     'Read the source announcement ↗' : recordKinds(record)[0]?.action ||
     'View original opportunity ↗';
-const detailDescription=r=>r.summary.trim()||recordKinds(r)[0]?.note||'Original-source opportunity information. Confirm dates, eligibility and application details with the publisher.';
+// Preserve distinctive publisher summaries. Shared boilerplate and missing
+// summaries need listing-specific facts, without inferring an open call.
+const summaryCounts = new Map();
+for (const record of records) {
+  const summary = record.summary.trim();
+  if (summary) summaryCounts.set(summary, (summaryCounts.get(summary) || 0) + 1);
+}
+function detailDescription(record) {
+  const summary = record.summary.trim();
+  if (record.deadlineReview || summaryCounts.get(summary) === 1) return summary;
+  const notice = recordKinds(record)[0]?.note;
+  if (!summary && notice) return notice;
+  const facts = [record.title, sourceName(record)];
+  if (record.host_countries.length) {
+    facts.push(`Destination: ${record.host_countries.map(countryName).join(', ')}`);
+  }
+  if (record.deadline) facts.push(`Deadline: ${record.deadline.slice(0, 10)}`);
+  if (notice) facts.push(notice);
+  return facts.join(' · ');
+}
 const deadline = record => {
   if (record.deadlineReview) return '<span>Unverified</span>';
   const expired = isExpired(deadlineTime(record.deadline), now);
@@ -262,15 +298,47 @@ function pagination(total, current, base) {
   if (current + 1 < total) parts.push(link(current + 1, 'Next →', 'next'));
   return parts.join('');
 }
-const resultsStatus=(length,current,total)=>`<div class="result-bar"><strong class="result-count">${length} results</strong><span class="page-count">Page ${current+1} of ${total}</span></div><p class="filter-status small" role="status" aria-live="polite"></p><p class="no-results" ${length?'hidden':''}>No matching results. Try another search or clear the filters.</p>`;
+const resultsStatus = (length, current, total) => `<div class="result-bar">
+  <strong class="result-count">${resultCount(length)}</strong>
+  <span class="page-count">Page ${current + 1} of ${total}</span></div>
+  <p class="filter-status small" role="status" aria-live="polite"></p>
+  <p class="no-results" ${length ? 'hidden' : ''}>No matching results. Try another search or clear the filters.</p>`;
 const recentSources=[...sources].sort((a,b)=>{
  const timestamp=s=>Date.parse(s.last_attempt_at||s.last_checked_at||s.last_success_at||'')||0;
  return timestamp(b)-timestamp(a)||a.name.localeCompare(b.name,'en',{sensitivity:'base'});
 }).slice(0,10);
 const latest=browseRecords.slice(0,12);
-const guideLinks = europeGuides.map(guide =>
-  `<a href="${guide.route}">${e(guide.title)}</a>`).join('');
-const guideNavigation = `<nav class="category-tabs" aria-label="European opportunity guides">${guideLinks}</nav>`;
+function guideNavigationFor(guides) {
+  if (!guides.length) return '';
+  const links = guides.map(guide =>
+      `<a href="${guide.route}">${e(guide.title)}</a>`).join('');
+  return `<nav class="category-tabs context-links" aria-label="European opportunity guides">${links}</nav>`;
+}
+const guideNavigation = guideNavigationFor(europeGuides);
+function countryLabel(code, unknown) {
+  return code === 'unknown' ? unknown : e(countryName(code));
+}
+function sortedCodes(groups) {
+  return [...groups.keys()].sort((a, b) => {
+    if (a === b) return 0;
+    if (a === 'unknown') return 1;
+    if (b === 'unknown') return -1;
+    return countryName(a).localeCompare(countryName(b), 'en');
+  });
+}
+function filterLinks(groups, prefix, unknown) {
+  return sortedCodes(groups).map(code =>
+      `<a href="${prefix}${slug(code)}/">${countryLabel(code, unknown)}</a>`).join('');
+}
+function categoryIntroduction(category, items) {
+  const guides = europeGuides.filter(guide => guide.category === category);
+  const publisherCount = new Set(items.map(item => item.source)).size;
+  const dated = items.filter(item => Number.isFinite(deadlineTime(item.deadline))).length;
+  return `<p>${e(categoryGuidance[category])}</p>
+    <p class="small">${items.length} ${items.length === 1 ? 'listing' : 'listings'} from ${publisherCount} ${publisherCount === 1 ? 'source' : 'sources'}.
+      ${dated} with a published deadline. Check each original listing for current availability.</p>
+    ${guideNavigationFor(guides)}`;
+}
 const previewIndex = await indexFile(browseRecords.map(indexedRecord));
 await page('/','Find your next opportunity',config.description,`<section class="wrap home-intro"><h1>Find your next opportunity.</h1><p>Scholarships, internships and programmes. Independent sources, one shared index.</p><form class="home-search" action="/opportunities/" method="get" role="search"><label class="sr-only" for="home-query">Search all opportunities</label><input id="home-query" name="q" type="search" placeholder="Search all opportunities…"><button class="button">Search</button></form><nav class="category-tabs" aria-label="Opportunity categories"><a href="/opportunities/">All</a>${categories.filter(c=>c!=='other').map(c=>`<a href="/opportunities/${c}/">${label(c)}</a>`).join('')}</nav>${guideNavigation}</section><section class="wrap home-directory"><div class="directory-main"><div class="section-heading"><h2>Opportunity index</h2><span class="small">Deadline order · ${browseRecords.length} listings</span></div>${rows(latest).replace('class="collection-results"', `class="collection-results" data-preview-index="${e(previewIndex)}"`)}${latest.length?'':'<p>No published opportunities yet.</p>'}<a class="index-more" href="/opportunities/">Explore all opportunities →</a></div><aside class="directory-aside"><h2><a href="/opportunities/countries/">Opportunities by country</a></h2><nav class="publisher-countries" aria-label="Publisher countries">${publisherCountryLinks}</nav><h2>Source directory</h2><p>Original publishers and collection updates. <a href="/sources/countries/">Browse publishers by country</a>.</p><div class="publisher-list">${recentSources.map(s=>{const state=sourceCollectionState(s);const stamp=s.last_attempt_at||s.last_checked_at||s.last_success_at;const formatted=collectionTime(stamp);return `<div><div class="publisher-list-heading"><a href="/sources/publisher/${slug(s.id)}/">${e(s.name)}</a><span class="source-status ${e(state.tone)}">${e(state.label)}</span></div><p>${e(publisherCountry(s)?countryName(publisherCountry(s)):"International / unspecified")} · ${formatted?`<time datetime="${e(stamp)}">${e(formatted)}</time>`:"Fetch time unavailable"}</p></div>`;}).join('')}</div><a href="/sources/">Explore all sources →</a><div class="community-panel"><p class="eyebrow">COMMUNITY</p><h2>Built together.</h2><p>Discover a source. Improve the index. Share your skills.</p><a class="button outline" href="/docs/contributing/">Get involved</a></div></aside></section>`);
 async function listing(base,title,items,intro=''){
@@ -279,19 +347,80 @@ async function listing(base,title,items,intro=''){
  const hasFeed = base === '/opportunities/' || Boolean(feedCountry || feedSource);
  const country = feedCountry === 'UNKNOWN' ? 'unknown' : feedCountry;
  const feed = hasFeed ? `<p class="small rss-subscription" data-feed-country="${e(country)}" data-feed-source="${e(feedSource)}"><a class="rss-link" href="${e(feedPath(country, feedSource))}">Subscribe via RSS</a><span class="rss-note"> · Publisher country and source only; clear other filters to subscribe.</span></p>` : '';
- const selectedCategory=categories.find(c=>base.startsWith(`/opportunities/${c}/`));const countryBase=selectedCategory?`/opportunities/${selectedCategory}/`:'/countries/';
- const publisherBase = selectedCategory ? `/opportunities/${selectedCategory}/from/` : '/opportunities/from/';
- const chunks=paginate(items,config.pageSize);const index=await indexFile(items.map(indexedRecord));
- limits[base] = chunks.length;
- for(let i=0;i<chunks.length;i++){
-  const route=i===0?base:`${base}page/${i+1}/`;
-  const pageTitle = i === 0 ? title : `${title} – Page ${i + 1}`;
-  await page(route,pageTitle,`Explore ${pageTitle.toLowerCase()} with original publisher links.`,`<section class="wrap section"><p class="eyebrow">EXPLORE THE INDEX</p><h1 class="page-title">${e(title)}</h1>${intro}${base.includes('/from/')?'<p class="notice">Publisher country describes the source. Destinations and applicant eligibility may differ.</p>':''}<div class="catalog-layout"><aside class="filters" aria-label="Browse opportunities"><details class="filter-section" open><summary>Categories</summary><div class="filter-links"><a href="/opportunities/">All opportunities</a>${categories.map(c=>`<a href="/opportunities/${c}/">${label(c)}</a>`).join('')}</div></details><details class="filter-section"><summary>Publisher country</summary><div class="filter-links">${publisherCountries.map(c=>`<a href="${publisherBase}${slug(c)}/">${e(countryName(c))}</a>`).join('')}<a href="${publisherBase}unknown/">Publisher country not provided</a></div></details><details class="filter-section"><summary>Destination</summary><div class="filter-links">${[...new Set(items.flatMap(r=>r.host_countries))].sort().map(c=>`<a href="${countryBase}${slug(c)}/">${e(countryName(c))}</a>`).join('')}<a href="${countryBase}unknown/">Location not provided</a></div></details></aside><div ${collectionAttrs(base,index,i)}>${controls(items)}${feed}${resultsStatus(items.length,i,chunks.length)}${rows(chunks[i])}<nav class="pagination" aria-label="Catalog pages">${pagination(chunks.length,i,base)}</nav></div></div></section>`);
- }
+  const selected = categories.find(category => base.startsWith(`/opportunities/${category}/`));
+  const scope = selected ? categoryGroups.get(selected) : allLocations;
+  const publisherBase = selected ? `/opportunities/${selected}/from/` : '/opportunities/from/';
+  const countryBase = selected ? `/opportunities/${selected}/` : '/countries/';
+  const publisherLinks = filterLinks(scope.publishers, publisherBase, 'Publisher country not provided');
+  const destinations = selected || base === '/opportunities/' ? scope.destinations :
+      groupLocations(items, recordPublisherCountry).destinations;
+  const destinationLinks = filterLinks(destinations, countryBase, 'Location not provided');
+  const links = categories.map(category =>
+      `<a href="/opportunities/${category}/">${e(label(category))}</a>`).join('');
+  const sideFilter = (caption, options) => options ?
+      `<details class="filter-section"><summary>${caption}</summary>
+        <div class="filter-links">${options}</div></details>` : '';
+  const filters = `<aside class="filters" aria-label="Browse opportunities">
+    <details class="filter-section" open><summary>Categories</summary>
+      <div class="filter-links"><a href="/opportunities/">All opportunities</a>${links}</div>
+    </details>
+    ${sideFilter('Publisher country', publisherLinks)}
+    ${sideFilter('Destination', destinationLinks)}
+  </aside>`;
+  const chunks = paginate(items, config.pageSize);
+  const index = await indexFile(items.map(indexedRecord));
+  limits[base] = chunks.length;
+  const search = controls(items);
+  const heading = selected && base === `/opportunities/${selected}/`;
+  const searchTitle = heading ? categoryTitles[selected] : title;
+  const publisherNote = base.includes('/from/') ?
+      '<p class="notice">Publisher country describes the source. Destinations and applicant eligibility may differ.</p>' : '';
+  for (const [i, chunk] of chunks.entries()) {
+    const route = i === 0 ? base : `${base}page/${i + 1}/`;
+    const pageTitle = i === 0 ? searchTitle : `${searchTitle} – Page ${i + 1}`;
+    let description = collectionDescription(pageTitle, items.length, Boolean(publisherNote));
+    if (heading && i === 0) description = `${title}. ${categoryGuidance[selected]}`;
+    if (feedSource) {
+      description = `${pageTitle}. Check the source profile, collection history and links to the original publisher.`;
+    }
+    await page(route, pageTitle, description, `<section class="wrap section">
+      <p class="eyebrow">EXPLORE THE INDEX</p><h1 class="page-title">${e(title)}</h1>
+      ${intro}${publisherNote}
+      <div class="catalog-layout">${filters}
+        <div ${collectionAttrs(base, index, i)}>${search}${feed}
+          ${resultsStatus(items.length, i, chunks.length)}${rows(chunk)}
+          <nav class="pagination" aria-label="Catalog pages">${pagination(chunks.length, i, base)}</nav>
+        </div>
+      </div>
+    </section>`);
+  }
 }
-await listing('/opportunities/','All opportunities',browseRecords,guideNavigation);for(const c of categories)await listing(`/opportunities/${c}/`,label(c),browseRecords.filter(r=>recordCategories(r).includes(c)));for(const c of [...new Set(browseRecords.flatMap(r=>r.host_countries||[]))])await listing(`/countries/${slug(c)}/`,countryName(c),browseRecords.filter(r=>(r.host_countries||[]).includes(c)));await listing('/countries/unknown/','Location not provided',browseRecords.filter(r=>!(r.host_countries||[]).length));
-for(const c of categories){const categoryRecords=browseRecords.filter(r=>recordCategories(r).includes(c));for(const country of [...new Set(categoryRecords.flatMap(r=>r.host_countries||[]))])await listing(`/opportunities/${c}/${slug(country)}/`,`${label(c)} in ${countryName(country)}`,categoryRecords.filter(r=>r.host_countries.includes(country)));await listing(`/opportunities/${c}/unknown/`,`${label(c)} — location not provided`,categoryRecords.filter(r=>!r.host_countries.length));}
 
+// Use the same nonempty groups for static links, listing pages and worker bounds.
+async function locationListings(groups, category) {
+  const title = category ? label(category) : '';
+  const prefix = category ? `/opportunities/${category}/` : '/opportunities/';
+  const hostBase = category ? prefix : '/countries/';
+  for (const [code, items] of groups.destinations) {
+    const name = code === 'unknown' ? 'Location not provided' : countryName(code);
+    const subject = title || 'Youth opportunities';
+    const heading = code === 'unknown' ? `${subject} — location not provided` : `${subject} in ${name}`;
+    await listing(`${hostBase}${slug(code)}/`, heading, items);
+  }
+  for (const [code, items] of groups.publishers) {
+    const subject = title || 'Opportunities';
+    const heading = code === 'unknown' ? `${subject} — publisher country not provided` :
+        `${subject} from publishers in ${countryName(code)}`;
+    await listing(`${prefix}from/${slug(code)}/`, heading, items);
+  }
+}
+await listing('/opportunities/', 'All opportunities', browseRecords, guideNavigation);
+await locationListings(allLocations);
+for (const [category, group] of categoryGroups) {
+  await listing(`/opportunities/${category}/`, label(category), group.items,
+      categoryIntroduction(category, group.items));
+  await locationListings(group, category);
+}
 
 for (const guide of europeGuides) {
   const isStudyGuide = guide.route === '/study-in-europe/';
@@ -329,6 +458,8 @@ for (const guide of europeGuides) {
       `<section class="wrap section"><article class="prose">
       <h1>${e(guide.title)}</h1><p>${e(guide.intro)}</p>
       <p><a href="${e(guide.link)}">${e(guide.linkLabel)}</a></p>
+      <h2>${e(guide.checkTitle)}</h2>
+      <ol>${guide.checks.map(text => `<li>${e(text)}</li>`).join('')}</ol>
       <h2>${heading}</h2>
       <p>Index snapshot: <time datetime="${updated}">${date(catalog.generated_at)}</time>.
       Confirm current deadlines and application rules on each publisher’s website.</p>
@@ -337,15 +468,67 @@ for (const guide of europeGuides) {
       </article>${guideNavigation}</section>`, mainEntity);
 }
 
-await page('/opportunities/countries/','Opportunities by country','Browse collected opportunities and programmes by publisher country.',`<section class="wrap section"><h1 class="page-title">Opportunities by country</h1><p class="lede">Browse by destination or publisher country.</p><h2>Opportunity destinations</h2><div class="source-grid">${[...new Set(browseRecords.flatMap(r=>r.host_countries))].sort().map(c=>`<a class="source-card doc-card" href="/countries/${slug(c)}/"><h2>${e(countryName(c))}</h2><span>${browseRecords.filter(r=>r.host_countries.includes(c)).length} collected listings →</span></a>`).join('')}<a class="source-card doc-card" href="/countries/unknown/"><h2>Destination not provided</h2><span>${browseRecords.filter(r=>!r.host_countries.length).length} collected listings →</span></a></div><h2>Publisher countries</h2><div class="source-grid">${publisherCountries.map(c=>`<a class="source-card doc-card" href="/opportunities/from/${slug(c)}/"><h2>${e(countryName(c))}</h2><span>${browseRecords.filter(r=>recordPublisherCountry(r)===c).length} collected listings →</span></a>`).join('')}<a class="source-card doc-card" href="/opportunities/from/unknown/"><h2>International / unspecified</h2><span>${browseRecords.filter(r=>!recordPublisherCountry(r)).length} collected listings →</span></a></div><p><a href="/collection/">View collection coverage and source errors →</a></p></section>`);
-for(const country of [...publisherCountries,'unknown']){
- const countryRecords=browseRecords.filter(r=>country==='unknown'?!recordPublisherCountry(r):recordPublisherCountry(r)===country);
- await listing(`/opportunities/from/${slug(country)}/`,country==='unknown'?'International / unspecified listings':`Listings from ${countryName(country)} publishers`,countryRecords);
- for(const category of categories)await listing(`/opportunities/${category}/from/${slug(country)}/`,`${label(category)} — ${country==='unknown'?'international publishers':countryName(country)+' publishers'}`,countryRecords.filter(r=>recordCategories(r).includes(category)));
+function countryCards(groups, prefix, unknown) {
+  return sortedCodes(groups).map(code =>
+      `<a class="source-card doc-card" href="${prefix}${slug(code)}/">
+         <h2>${countryLabel(code, unknown)}</h2>
+         <span>${groups.get(code).length === 1 ? '1 collected listing' : `${groups.get(code).length} collected listings`} →</span></a>`).join('');
 }
+await page('/opportunities/countries/', 'Opportunities by country',
+    'Browse listings by destination or by the country of their publisher.',
+    `<section class="wrap section"><h1 class="page-title">Opportunities by country</h1>
+      <p class="lede">Browse by destination or publisher country.</p>
+      <h2>Opportunity destinations</h2>
+      <div class="source-grid">${countryCards(allLocations.destinations, '/countries/', 'Destination not provided')}</div>
+      <h2>Publisher countries</h2>
+      <div class="source-grid">${countryCards(allLocations.publishers, '/opportunities/from/', 'International / unspecified')}</div>
+      <p><a href="/collection/">View collection coverage and source errors →</a></p>
+    </section>`);
 await page('/collection/','Collection coverage','Measured source collection and extracted records.',`<section class="wrap section"><h1 class="page-title">Collection coverage</h1><p class="lede">${sources.filter(s=>s.status==='success').length} of ${catalog.sources.length} published sources report a successful latest collection. ${sources.filter(s=>sourceCollectionState(s).status==='fail').length} failed; ${sources.filter(s=>sourceCollectionState(s).status==='blocked').length} blocked. A reachable publisher page does not mean opportunity listings were extracted.</p><p>Website built: ${date(catalog.generated_at)} · <a href="/sources/">Source directory</a></p><div class="table-scroll"><table><thead><tr><th>Source</th><th>Collection</th><th>Opportunity / programme records</th><th>Unclassified records</th><th>Latest error</th></tr></thead><tbody>${sources.map(source=>{const items=records.filter(r=>r.source===(source.source||source.id));const state=sourceCollectionState(source);return `<tr><td><a href="/sources/publisher/${slug(source.id)}/">${e(source.name)}</a></td><td><span class="source-status ${state.tone}">${e(state.label)}</span></td><td>${items.filter(r=>r.kind&&r.kind!=='unknown').length}</td><td>${items.filter(r=>!r.kind||r.kind==='unknown').length}</td><td>${e(source.error||'')}</td></tr>`;}).join('')}</tbody></table></div></section>`);
 
-for(const r of records)await page(`/opportunity/${slug(r.id)}/`,r.title,detailDescription(r),`<section class="wrap section narrow${expiredClass(r)}"${expiry(r)}><a class="text-link" href="/opportunities/">← Back to opportunities</a><p class="eyebrow">${e(label(r.category||'other'))}</p><h1 class="page-title" lang="${e(r.language||'und')}">${e(r.title)}</h1><p class="lede" lang="${e(r.summary_language||r.language||'und')}">${e(r.summary)}</p>${kindNotice(r)}<dl class="detail-grid"><dt>Destination</dt><dd>${(r.host_countries||[]).length?e(r.host_countries.map(countryName).join(', ')):'Not provided'}</dd><dt>Who may apply</dt><dd>${(r.eligible_countries||[]).length?e(r.eligible_countries.map(countryName).join(', ')):'Not provided — check the source'}</dd><dt>Deadline</dt><dd>${deadline(r)}</dd><dt>Published</dt><dd>${date(r.published_at)}</dd><dt>Last checked</dt><dd>${date(r.last_checked_at)}</dd><dt>Publisher</dt><dd>${e(sourceName(r))}</dd></dl>${sourceAttribution(recordSource(r))}<a class="button" href="${e(safeUrl(r.url))}">${e(detailAction(r))}</a><p class="notice">This is a discovery record. A recent collection does not guarantee that applications remain open. Confirm all information with the publisher.</p></section>`);
+function relatedListings(record) {
+  const links = [`<a href="/sources/publisher/${slug(record.source)}/">More from ${e(sourceName(record))}</a>`];
+  if (record.kind !== 'unknown' && !record.deadlineReview) {
+    const types = new Set(recordCategories(record));
+    for (const category of types) {
+      if (categoryGroups.has(category)) {
+        links.push(`<a href="/opportunities/${category}/">${e(label(category))}</a>`);
+      }
+    }
+    if (hasEuropeanDestination(record)) {
+      for (const guide of europeGuides.filter(item => types.has(item.category))) {
+        links.push(`<a href="${guide.route}">${e(guide.title)}</a>`);
+      }
+    }
+  }
+  return `<nav class="category-tabs context-links" aria-label="Related opportunities">${links.join('')}</nav>`;
+}
+for (const record of records) {
+  const summary = record.summary.trim();
+  const fallback = `Check the original listing from ${sourceName(record)} for the application process and required documents.`;
+  const summaryLanguage = summary ? record.summary_language || record.language : 'en';
+  const introduction = !summary && recordKinds(record).length ? '' :
+      `<p class="lede" lang="${e(summaryLanguage)}">${e(summary || fallback)}</p>`;
+  await page(`/opportunity/${slug(record.id)}/`, record.title, detailDescription(record),
+      `<section class="wrap section narrow${expiredClass(record)}"${expiry(record)}>
+      <a class="text-link" href="/opportunities/">← Back to opportunities</a>
+      <p class="eyebrow">${e(label(record.category || 'other'))}</p>
+      <h1 class="page-title" lang="${e(record.language)}">${e(record.title)}</h1>
+      ${introduction}${kindNotice(record)}
+      <dl class="detail-grid">
+        <dt>Destination</dt><dd>${record.host_countries.length ? e(record.host_countries.map(countryName).join(', ')) : 'Not provided'}</dd>
+        <dt>Who may apply</dt><dd>${record.eligible_countries.length ? e(record.eligible_countries.map(countryName).join(', ')) : 'Not provided — check the source'}</dd>
+        <dt>Deadline</dt><dd>${deadline(record)}</dd>
+        <dt>Published</dt><dd>${date(record.published_at)}</dd>
+        <dt>Last checked</dt><dd>${date(record.last_checked_at)}</dd>
+        <dt>Publisher</dt><dd>${e(sourceName(record))}</dd>
+      </dl>
+      ${sourceAttribution(recordSource(record))}
+      <a class="button" href="${e(safeUrl(record.url))}">${e(detailAction(record))}</a>
+      <p class="notice">This is a discovery record. A recent collection does not guarantee that applications remain open. Confirm all information with the publisher.</p>
+      ${relatedListings(record)}
+    </section>`);
+}
 const metadataValue=value=>{
  if(value==null||value==='')return 'Not provided';
  if(typeof value==='object')return `<pre>${e(JSON.stringify(value,null,2))}</pre>`;
@@ -398,7 +581,7 @@ for (const source of sources) {
 }
 await page('/contact/','Contact','How to contact and collaborate with YouthOpp.',`<section class="wrap section narrow"><p class="eyebrow">CONTACT & SUPPORT</p><h1 class="page-title">Start in public when you can.</h1><p class="lede">GitHub is our primary communication channel so questions, decisions and improvements stay visible and reusable.</p><div class="prose"><h2>youthopps.org</h2><p>For the site, search, design and documentation: <a href="https://github.com/YouthOpps/youthopps.github.io/discussions">Discussions — questions and ideas</a> · <a href="https://github.com/YouthOpps/youthopps.github.io/issues/new">Report a site bug</a>.</p><h2>data-pipeline</h2><p><a href="https://github.com/YouthOpps/youthopps.github.io/discussions/categories/ideas">Suggest a source or ask about data collection</a> · <a href="https://github.com/YouthOpps/data-pipeline/issues/new">Report an adapter or collection bug, propose an improvement or correct data</a>.</p><p>If you publish your own opportunities, <a href="/docs/contributing/#integrate-your-own-website">contribute a source integration</a> using your public API, feed or website.</p><h2>Email</h2><p>When GitHub is not suitable, especially for private or sensitive communication, email <a href="mailto:contact@youthopps.org">contact@youthopps.org</a>.</p><p>Do not publish personal, confidential or sensitive information in Discussions or Issues.</p></div></section>`);
 await page('/bot/', 'YouthOppsBot',
-    'How YouthOppsBot indexes public opportunities and how to contact us.',
+    'Learn how YouthOppsBot reads public opportunity listings, respects robots.txt and limits requests. Find out how to request a correction or removal.',
     `<section class="wrap section narrow">
       <p class="eyebrow">FOR PUBLISHERS</p>
       <h1 class="page-title">YouthOppsBot</h1>
@@ -453,7 +636,7 @@ const missionSections = overview.split(/(?=^## )/m).filter((section) =>
 const missionContent = '# Our mission\n\n' +
   'More opportunity. Less searching.\n\n' + missionSections.join('\n');
 await page('/about/', 'About YouthOpp',
-    'Learn how the independent, open-source YouthOpp index collects and publishes youth opportunities.',
+    'See how YouthOpp collects scholarships, internships and other opportunities, checks source updates and helps students find the original announcements.',
     `<section class="wrap section"><article class="prose">${markdown(missionContent)}
       <h2>How the index works</h2>
       <p>YouthOpp is a free opportunity index for students, recent graduates and

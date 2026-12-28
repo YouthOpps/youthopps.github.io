@@ -1,3 +1,7 @@
+export function resultCount(count) {
+  return count === 1 ? '1 result' : `${count} results`;
+}
+
 export function filterItems(items, filters) {
  const words = (filters.q || '').trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
  return items.filter(item => words.every(word=>item.search.toLocaleLowerCase().includes(word)) &&

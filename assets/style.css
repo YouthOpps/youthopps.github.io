@@ -62,6 +62,8 @@ nav a[aria-current] { color: var(--green); }
 .category-tabs { display: flex; gap: 30px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-top: 21px; white-space: nowrap; }
 .category-tabs a { display: block; min-height: 42px; padding: 9px 2px 11px; font-size: 13px; font-weight: 600; }
 .category-tabs a[aria-current] { border-bottom: 2px solid var(--green); color: var(--green); }
+.category-tabs.context-links { flex-wrap: wrap; row-gap: 0; white-space: normal; }
+.context-links a { min-width: 0; overflow-wrap: anywhere; }
 .home-directory { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 27px; padding-block: 25px 27px; }
 .directory-aside { border-left: 1px solid var(--line); padding-left: 24px; }
 .directory-aside > p { font-size: 14px; color: var(--muted); margin: 8px 0 15px; }

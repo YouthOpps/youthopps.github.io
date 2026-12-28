@@ -32,7 +32,14 @@ test('project Pages subpath prefixes every internal asset and navigation URL',as
 test('project identity, catalog breadcrumbs and social metadata use the configured public endpoint',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'youthopp-discovery-'));
  try{
-  await build({input:await writeSources(path.join(dir,'datas')),out:path.join(dir,'site'),config:{url:'https://example.org/project',description:'A source-first <script>index</script>'}});
+  const input = await writeSources(path.join(dir, 'datas'), {opportunities: [{
+    id: 'without-host', title: 'Scholarship', category: 'scholarships',
+    summary: '', url: 'https://example.org/study', status: 'unknown',
+    host_countries: [], eligible_countries: [],
+  }]});
+  await build({input, out: path.join(dir,'site'), config: {
+    url: 'https://example.org/project', description: 'A source-first <script>index</script>',
+  }});
   const html=await fs.readFile(path.join(dir,'site/opportunities/scholarships/unknown/index.html'),'utf8');
   const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
   const project=graph.find(n=>n['@type']==='Organization');const website=graph.find(n=>n['@type']==='WebSite');
@@ -216,7 +223,8 @@ test('indexed pages are reachable only through their own publisher outside resul
   for (const [html, ids] of [[mixed, ['legacy']], [info, []],
     [list, ['job']], [all, ['job', 'legacy']]]) {
     const collection = html.slice(html.indexOf('class="collection"'));
-    assert.ok(collection.includes(`class="result-count">${ids.length} results`));
+    const count = ids.length === 1 ? '1 result' : `${ids.length} results`;
+    assert.ok(collection.includes(`class="result-count">${count}</strong>`));
     assert.doesNotMatch(collection, /\/opportunity\/page-[ab]\//);
     const index = JSON.parse(await read(collection.match(/data-index="([^"]+)"/)[1]));
     assert.deepEqual(index.map(row => row.id).sort(), ids);
@@ -378,9 +386,10 @@ test('homepage country cloud retains small countries with bounded sizing and cou
   const input=await writeSources(path.join(dir,'datas'),{sources:[{source:'germany',name:'German publisher',publisher_country:'DE'},{source:'austria',name:'Austrian publisher',publisher_country:'AT'}],opportunities});
   await build({input,out:path.join(dir,'site')});
   const html=await fs.readFile(path.join(dir,'site/index.html'),'utf8');
-  assert.match(html,/aria-label="Austria, 1 opportunities"/);
+  assert.match(html, /aria-label="Austria, 1 opportunity"/);
   assert.match(html,/aria-label="Germany, 10 opportunities"/);
-  assert.ok(html.indexOf('aria-label="Austria, 1 opportunities"')<html.indexOf('aria-label="Germany, 10 opportunities"'));
+  assert.ok(html.indexOf('aria-label="Austria, 1 opportunity"') <
+      html.indexOf('aria-label="Germany, 10 opportunities"'));
   const sizes=[...html.matchAll(/href="\/opportunities\/from\/(?:at|de)\/" style="font-size:(\d+)px"/g)].map(match=>Number(match[1]));
   assert.equal(sizes.length,2);assert.ok(sizes.every(size=>size>=13&&size<=22));assert.ok(sizes[0]<sizes[1]);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
