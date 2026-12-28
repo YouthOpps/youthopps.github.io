@@ -189,6 +189,9 @@ The selected data-source revision must contain `datas/`. The local migrated data
 
 The production build includes a Cloudflare Pages advanced-mode handler
 and an invocation allowlist for collection and documentation paths.
+For missing country collections and country pages beyond their current bounds,
+the handler serves the shared 404 before looking up an asset. This prevents a
+cached document from an earlier deployment from restoring a removed listing.
 The deployment derives page limits from the same chunks as the HTML.
 All opportunity details bypass Functions. Removed IDs keep a 404 with
 catalogue search and links to other listings. No provider rule or static
