@@ -28,7 +28,16 @@ export async function writeSitemaps({out,siteUrl,routes,records}){
    files.push(filename);
   }
  }
- await writeGroup('sitemap-pages',routes.filter(route=>!detailRoutes.has(route)));
+ // Catalog paging and unspecified filters are reachable through HTML.
+ // Keep publisher pagination in the source verification contract.
+ const pages = routes.filter(route => {
+   if (detailRoutes.has(route)) return false;
+   if (!route.startsWith('/opportunities/') && !route.startsWith('/countries/')) {
+     return true;
+   }
+   return !route.endsWith('/unknown/') && !/\/page\/\d+\/$/.test(route);
+ });
+ await writeGroup('sitemap-pages', pages);
  for(const [source,items] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
   const key=/^[a-z0-9-]+$/.test(source)?source:`${source.toLowerCase().replace(/[^a-z0-9-]/g,'-').slice(0,80)}-${createHash('sha256').update(source).digest('hex').slice(0,12)}`;
   await writeGroup(`sitemap-source-${key}`,items);

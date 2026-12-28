@@ -285,8 +285,14 @@ def built(root):
     ]
     report = json.loads((root / "build-report.json").read_bytes())
     routes = set(report["routes"])
-    check(len(locations) == len(routes) and {SITE + route for route in routes} == set(locations),
-          "Sitemap URLs differ from generated routes")
+    navigation = {
+        route for route in routes
+        if route.startswith(("/opportunities/", "/countries/"))
+        and (route.endswith("/unknown/") or re.search(r"/page/\d+/$", route))
+    }
+    expected = {SITE + route for route in routes - navigation}
+    check(len(locations) == len(expected) and set(locations) == expected,
+          "Sitemap URLs differ from the expected canonical landing and detail pages")
     links = {}
     for route in routes:
         page = Page((root / route.lstrip("/") / "index.html").read_text(encoding="utf-8"))
@@ -306,7 +312,8 @@ def built(root):
             seen.add(route)
             pending.append(route)
     check(routes == seen, f"Unreachable from home: {sorted(routes - seen)[:10]}")
-    return {"mode": "build", "urls": len(routes), "sitemap_children": len(children),
+    return {"mode": "build", "urls": len(routes), "sitemap_urls": len(locations),
+            "navigation_only": len(navigation), "sitemap_children": len(children),
             "record_kinds": dict(Counter(row["kind"] for row in report["records"]))}
 
 

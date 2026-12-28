@@ -1,4 +1,4 @@
-import {filterItems, pageNumbers, pageSlice, isExpired, sortOpportunities} from './discovery.js';
+import {filterItems, pageNumbers, pageSlice, isExpired, resultCount, sortOpportunities} from './discovery.js';
 
 const compactLayout = window.matchMedia('(max-width: 1000px)');
 const compactBrowse = () => {
@@ -132,7 +132,7 @@ for (const collection of document.querySelectorAll('.collection')) {
    currentPage = page.current;
    // These fragments are generated and escaped by our build, not browser input.
    results.innerHTML = page.items.map(item => item.html).join('');
-   collection.querySelector('.result-count').textContent = `${filtered.length} results`;
+   collection.querySelector('.result-count').textContent = resultCount(filtered.length);
    collection.querySelector('.page-count').textContent = `Page ${currentPage} of ${page.total}`;
    collection.querySelector('.no-results').hidden = filtered.length !== 0;
    navigation.replaceChildren();
@@ -159,7 +159,7 @@ for (const collection of document.querySelectorAll('.collection')) {
    canonical.href = new URL(urlFor(currentPage).pathname, canonical.href).href;
    document.title = currentPage === 1 ? baseTitle :
        baseTitle.replace(/ · ([^·]+)$/, ` – Page ${currentPage} · $1`);
-   status.textContent = `${filtered.length} results. Page ${currentPage} of ${page.total}.`;
+   status.textContent = `${resultCount(filtered.length)}. Page ${currentPage} of ${page.total}.`;
    updateExpiry();
   } catch {
    if(version===generation) status.textContent='Search could not load. The original page remains available. Try Search again.';

@@ -151,6 +151,30 @@ deployment snapshot and link to original publishers for eligibility and current
 applications. Each guide has a canonical URL and is linked from the catalogue,
 sitemap and llms.txt.
 
+Country pages and their links come from the same groups of browsable records.
+Destination titles identify the opportunities in a country. Publisher titles
+identify the source location separately. Collection descriptions use the
+unfiltered result count and preserve the spelling of country names.
+A category can have results in a destination even if its publisher is based
+elsewhere. A record with no known location belongs to the unspecified group
+only when that group has results. No combination without results gets a
+static page or a pagination bound. Missing paths use the shared HTTP 404.
+A failed or empty publisher still has its source card and history.
+
+The page sitemap lists the main categories, destinations, publisher countries,
+guides and project pages. Catalog pages after the first and unspecified
+location filters remain linked in HTML with their own canonical URLs. They
+are omitted from the page sitemap. All source directory pages, including
+publisher pagination, stay in the sitemap for source verification. Detail
+sitemaps cover every record in the pinned input.
+
+Category introductions explain how to assess the offer and report counts
+from the same snapshot. Relevant guides link from categories and individual
+records with a matching European destination. Distinct descriptions are kept.
+When summaries repeat, the search description uses the listing title and
+recorded source, destination and deadline when available. The visible page
+keeps the publisher summary and any information-only notice.
+
 The website check workflow validates static discovery alongside the build.
 The weekly production check samples endpoint status, media types, sitemap
 structure and canonical discovery pages. See the
@@ -176,7 +200,7 @@ before deployment, including the first HTTP response and shared quota.
 
 ## Text languages
 
-Opportunity titles and listing links retain the source record’s `language`. An optional `summary_language` language tag controls the detail description independently, so an English factual summary can accompany an original Croatian title. Older records fall back to `language`, then `und`; intentionally localized summaries retain their declared language. Present summary tags must be nonempty language tags such as `en`, `bg` or `en-GB`.
+Opportunity titles and listing links retain the source record’s `language`. An optional `summary_language` language tag controls the detail description independently, so an English factual summary can accompany an original Croatian title. Older records fall back to `language`, then `und`. A mixed label such as `et/en` also renders as `und` on title links and headings. Localized summaries retain their declared language. English guidance for a missing summary uses `en`. Present summary tags must be nonempty language tags such as `en`, `bg` or `en-GB`.
 
 ### Previewing a LinkedIn index update
 
