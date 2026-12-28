@@ -65,6 +65,36 @@ test('country links and worker bounds use actual category matches', async t => {
   assert.match(map, /\/opportunities\/scholarships\/fr\/<\/loc>/);
 });
 
+test('a stale asset cannot serve an absent country or a removed page', async t => {
+  const {read} = await site(t, [{...common, id: 'fr', title: 'Study in France'}]);
+  const code = await read('_worker.js');
+  const {default: worker} = await import('data:text/javascript,' + encodeURIComponent(code));
+  const env = {ASSETS: {fetch: () => new Response('cached page')}};
+  const origin = 'https://youthopps.org';
+  const request = (path, method = 'GET') =>
+      worker.fetch(new Request(origin + path, {method}), env);
+  const error = await read('404.html');
+  for (const path of ['/opportunities/training/from/cy/',
+    '/opportunities/volunteering/from/fr', '/opportunities/internships/from/gr/?page=1',
+    '/opportunities/from/unknown/', '/opportunities/scholarships/it/index.html',
+    '/countries/it/', '/countries/fr/page/2/', '/opportunities/scholarships/fr/page/2/']) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = request(path, method);
+      assert.equal(response.status, 404, path);
+      assert.equal(response.headers.get('Location'), null);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+      assert.equal(await response.text(), method === 'HEAD' ? '' : error);
+    }
+  }
+  for (const path of ['/opportunities/countries/', '/countries/fr/',
+    '/opportunities/from/de/', '/opportunities/scholarships/fr/',
+    '/opportunities/scholarships/from/de/', '/sources/countries/be/']) {
+    assert.equal(await request(path).text(), 'cached page', path);
+  }
+  assert.equal(request('/countries/fr/page/1/').headers.get('Location'), origin + '/countries/fr/');
+});
+
 test('navigation remains crawlable while meaningful landing and detail pages stay submitted', async t => {
   const {read, page} = await site(t, [
     {...common, id: 'first', title: 'First placement', host_countries: []},
