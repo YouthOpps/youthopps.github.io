@@ -170,7 +170,7 @@ def _publisher(folder, children, routes):
     page.validate(base)
     fields = {
         "Source identifier": slug, "source-status": status,
-        "result-count": f"{len(browse)} results",
+        "result-count": "1 result" if len(browse) == 1 else f"{len(browse)} results",
     }
     for key in ("last_attempt_at", "last_success_at"):
         value = (meta[key] or "Not provided") if key in meta else None
