@@ -645,9 +645,12 @@ await page('/about/', 'About YouthOpp',
       <p>Source adapters collect factual details into a versioned catalog. The
         website validates the published records and shows collection dates, failures
         and blocked access in the <a href="/sources/">source directory</a>.
-        Past-deadline records still in the latest snapshot have an expired label;
-        migrated sources remove them on a successful refresh. Missing deadlines and eligibility remain
-        unknown. Follow the original listing for current application conditions.</p>
+        The site labels listings as expired once their deadlines pass.
+        Each source’s collection job keeps previously published listings for six
+        calendar months after the application deadline. It removes them on the
+        first successful full refresh after that period. Missing deadlines
+        and eligibility remain unknown. Follow the original listing for current
+        application conditions.</p>
       <p>See the <a href="/docs/architecture/">collection and publication process</a>,
         <a href="/contact/">report inaccurate information</a> or
         <a href="/docs/contributing/">contribute to the open-source project</a>.</p>
