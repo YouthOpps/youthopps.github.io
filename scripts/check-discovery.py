@@ -172,9 +172,17 @@ def _publisher(folder, children, routes):
         "Source identifier": slug, "source-status": status,
         "result-count": "1 result" if len(browse) == 1 else f"{len(browse)} results",
     }
-    for key in ("last_attempt_at", "last_success_at"):
+    for key in ("last_attempt_at", "last_checked_at", "last_success_at"):
         value = (meta[key] or "Not provided") if key in meta else None
         fields[key.replace("_", " ")] = value
+    error = meta.get("error")
+    # publicMetadata can rewrite URLs, email addresses and credentials.
+    if isinstance(error, str) and error.strip() and not re.search(
+            r"https?://|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|"
+            r"\b(?:bearer|basic)\s+[a-z0-9+/_.=-]+|"
+            r"(?:password|passwd|secret|token|api[_-]?key|authorization|"
+            r"cookie|credential)\s*[=:]", error, re.IGNORECASE):
+        fields["error"] = error
     for field, value in fields.items():
         check(page.fields.get(field) == value, f"Stale {field} for {slug}")
 
