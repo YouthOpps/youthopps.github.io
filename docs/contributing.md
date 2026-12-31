@@ -61,9 +61,9 @@ Each migrated source has a `main.py` that runs four steps, source-specific `get_
 1. Check HTTP access. Report a technical access failure as `failed` and explicit collection denial as `blocked`.
 2. Read robots.txt on each run and check the intended path. A missing file or no applicable denial allows collection.
 3. Pace publisher requests according to valid rate headers, otherwise use the project default. Traverse all relevant pages or cursors, including older opportunities still open on the run date. Cosmetic page changes do not prevent collection if the data remains readable.
-4. Format the complete result and publish only that source's data and metadata to data-source.
+4. Format the validated result and publish only that source's data and metadata to data-source.
 
-A complete scan can legitimately produce zero live records. Before the first success, failure or denial is reported in the Action without creating a source folder. Subsequent unsuccessful attempts preserve the last successful data when available.
+A complete scan can legitimately produce zero live records. An incomplete run can process verified updates before the first full success. Closures and excluded near-deadline calls can leave zero eligible listings. Skip an incomplete publication in that case if the source has no previous data and metadata pair. With a previous pair, the pipeline can publish an empty partial snapshot. Preserve earlier unseen unexpired records and the last full success time. Remove confirmed expiries even when collection makes no progress.
 
 The ordinary source Action is the evidence of a real refresh: review its outcome and published data. No separate adapter tests, QA workflows, test artifacts or branches are required. Follow the [collection and publication contract](https://github.com/YouthOpps/ai-workspace/blob/main/skills/adapter/references/contract.md) for all stages.
 

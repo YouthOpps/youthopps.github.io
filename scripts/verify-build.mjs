@@ -57,6 +57,8 @@ console.log(JSON.stringify({records:records.length,routes:report.routes.length,c
      source.status === 'fail' && source.state !== 'blocked').length,
    blocked: catalog.sources.filter(source =>
      source.status === 'fail' && source.state === 'blocked').length,
+   partial: catalog.sources.filter(source =>
+     source.status === 'fail' && source.partial === true).length,
    missingSuccessTimestamp: catalog.sources.filter(source => !source.last_success_at).length,
    successOlderThanWeek: catalog.sources.filter(source =>
      Date.parse(source.last_success_at) < builtAt - 7 * 86400000).length,

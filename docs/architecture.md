@@ -39,7 +39,7 @@ Migrated sources run a single main script that coordinates independent stages:
 | HTTP access | Check access using a paced robots request; an explicit denial blocks collection and a persistent technical error fails it. |
 | Robots | Check each intended route. A missing file or no applicable denial allows collection. |
 | Pacing and retrieval | Honor usable publisher rate-limit headers or the project defaults; use the simplest free public collection method and scan all relevant pages, including older still-current opportunities. |
-| Format and publish | Preserve facts and stable IDs, apply the retention policy and atomically publish the complete snapshot for this source. |
+| Format and publish | Preserve facts and stable IDs, apply the retention policy and atomically publish the validated snapshot for this source. |
 
 Public APIs, RSS or Atom feeds, XML and sitemaps take priority. If unavailable, read the public data endpoint or file used by the website, then use HTML patterns or browser rendering when needed. A readable page is not blocked simply because its appearance or record count changed.
 
@@ -47,18 +47,20 @@ Source-specific endpoints, pagination, field mapping and date interpretation liv
 
 ## One source, two files
 
-`data.json` holds the last successfully validated records. `metadata.json` identifies the source and reports status, explanation, attempt/success times, errors and available publisher information.
+`data.json` holds the current validated snapshot. `metadata.json` identifies the source and reports status, explanation, attempt/success times, errors and available publisher information.
 
 | Collection state | Compatible status | Published result |
 | --- | --- | --- |
 | `success` | `success` | Replace that source's records, including a valid empty result, and update the success time |
-| `failed` | `fail` | Preserve last-good records and success time; report the failed step |
-| `blocked` | `fail` | Preserve last-good records and success time; report the explicit refusal |
-| Failure or refusal before the first success | No published metadata | Report it in GitHub Actions; do not create an empty published source |
+| `failed` | `fail` | Report the failed step |
+| `blocked` | `fail` | Report the explicit refusal |
+| `partial` | `fail` | Report the incomplete collection |
 
-Legacy metadata containing only `status` remains readable. Source pages display the detailed state when available.
+An incomplete run can process verified updates after an error or when collection reaches the five-hour total budget across workers. The source keeps earlier unseen, unexpired records. A missing listing alone does not establish closure. The boolean `partial: true` means the run processed verified inputs with any of the three incomplete states, even before the first full success. The inputs may consist entirely of closures or newly discovered calls too close to their deadlines to add. If no eligible records remain and the source has no previous file pair, the pipeline skips the first incomplete publication. With a previous pair, it can publish an empty partial snapshot. A later failure without verified inputs may retain records from earlier partial runs even when the full success time is missing. A zero-progress failure can still remove expired records. Only a complete success advances `last_success_at`. Missing timestamps remain unknown.
 
-Each source’s Action keeps previously published calls as `expired` for six calendar months after the application deadline, even if they disappear from the publisher’s site. It removes them on the first successful full refresh after that period. A confirmed early closure keeps the original deadline. An extension or reopening takes precedence over the earlier record with the same ID. The Action excludes undated withdrawals and expired calls that the index has never published.
+Source cards show partial coverage alongside the failure or refusal when known. The Failed filter includes standalone partial runs. The Blocked filter includes partial refusals. Coverage counts incomplete runs with verified updates within these totals. Legacy metadata with only `status` remains readable.
+
+At each source refresh the pipeline removes conclusively expired calls, including older stored expiries. A date-only deadline includes the whole publisher day. A timestamp closes at the stated instant. Confirmed closures, extensions and reopenings use the same record identity. Unknown deadlines remain eligible. Newly discovered calls due today or in the next three calendar days are excluded. Existing calls stay until actual expiry. Between refreshes and site builds, the pinned snapshot can still contain expired calls, which the site labels using its own deadline rules.
 
 Only the authorized pipeline writes to data-source. Administrators handle exceptional manual recovery. The website reads a pinned snapshot and never edits the source records.
 
