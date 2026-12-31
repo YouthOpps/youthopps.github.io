@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {build,escapeHtml,safeUrl,paginate} from '../scripts/build.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {build,escapeHtml,safeUrl,paginate,sourceCollectionState} from '../scripts/build.mjs';
 import {writeSources} from './helpers.mjs';
 test('source escaping and safe schemes',()=>{assert.equal(escapeHtml('<script>"&'),'&lt;script&gt;&quot;&amp;');assert.equal(safeUrl('javascript:alert(1)'),'#');});
 test('pagination bounds list pages',()=>assert.deepEqual(paginate(Array.from({length:61},(_,i)=>i),30).map(a=>a.length),[30,30,1]));
@@ -73,7 +73,7 @@ test('blocked, failed and legacy source states remain distinct from successful c
   const html=await fs.readFile(path.join(out,'sources/index.html'),'utf8');
   const cards=[...html.matchAll(/<article class="source-card publisher-card">([\s\S]*?)<\/article>/g)].map(m=>m[1]);
   const candidate=cards.find(card=>card.includes('href="/sources/publisher/manual-fixture/"'));
-  assert.ok(candidate.includes('fail'));assert.ok(candidate.includes('No successful collection yet'));
+  assert.ok(candidate.includes('fail'));assert.ok(candidate.includes('No full success time recorded'));
   assert.ok(candidate.includes('2026-10-04T18:00:00Z'));
   assert.ok(!candidate.includes('source-status active'));
   const connected=cards.find(card=>card.includes('href="/sources/publisher/connected-fixture/"'));
@@ -81,11 +81,19 @@ test('blocked, failed and legacy source states remain distinct from successful c
   assert.ok(connected.includes('2026-10-04T18:00:00Z'));
   const blocked=cards.find(card=>card.includes('href="/sources/publisher/blocked-fixture/"'));
   assert.ok(blocked.includes('source-status issue">Blocked'));
-  assert.ok(blocked.includes('Last successful records remain available.'));
+  assert.ok(blocked.includes('The snapshot may retain earlier unexpired records.'));
   assert.ok(blocked.includes('2026-10-01 18:00 UTC'));
   const failed=cards.find(card=>card.includes('href="/sources/publisher/failed-fixture/"'));
   assert.ok(failed.includes('source-status issue">Failed'));
   assert.ok(html.includes('value="blocked">Blocked'));
+  const incomplete = {status: 'fail', state: 'failed', partial: true, last_success_at: null};
+  const partial = sourceCollectionState(incomplete);
+  assert.equal(partial.label, 'Failed · Partial');
+  assert.match(partial.note, /processed verified updates/);
+  assert.match(partial.note, /may retain earlier unexpired records/);
+  const retry = sourceCollectionState({...incomplete, partial: false});
+  assert.equal(retry.label, 'Failed');
+  assert.equal(retry.note, 'The latest collection failed. The snapshot may retain earlier unexpired records.');
   const coverage=await fs.readFile(path.join(out,'collection/index.html'),'utf8');
   assert.ok(coverage.includes('1 of 4 published sources report a successful latest collection. 2 failed; 1 blocked.'));
   assert.ok(coverage.includes('href="/sources/publisher/blocked-fixture/"'));
@@ -131,7 +139,7 @@ test('source directory uses per-folder metadata without additional registry inpu
   await build({input,out:path.join(dir,'out')});
   const html=await fs.readFile(path.join(dir,'out/sources/index.html'),'utf8');
   assert.equal((html.match(/<article class="source-card publisher-card">/g)||[]).length,1);
-  assert.ok(html.includes('fail'));assert.ok(html.includes('No successful collection yet'));
+  assert.ok(html.includes('fail'));assert.ok(html.includes('No full success time recorded'));
   assert.ok(html.includes('<h2>example.org</h2>'));assert.ok(html.includes('Collection failed'));assert.ok(!html.includes('grants.at'));
   assert.ok(!html.includes('grants.at'));
  }finally{await fs.rm(dir,{recursive:true,force:true});}

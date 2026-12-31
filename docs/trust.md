@@ -4,7 +4,7 @@ YouthOpp is an independent discovery index. Original publishers own their conten
 
 ## Information you can trust
 
-We link to and credit the source. We do not invent missing facts or copy full articles. Collection success means data was retrieved, not that applications are open. Failures, explicit access refusals and last successful collection times remain visible on published source pages. If collection fails or is refused, we retain the last successful snapshot rather than treating an incomplete scan as a successful update.
+We link to and credit the source. We do not invent missing facts or copy full articles. Collection success means data was retrieved, not that applications are open. Failures, explicit access refusals and last successful collection times remain visible on published source pages. An incomplete collection can process verified updates and retain earlier unexpired listings. These updates can leave no active listings. Source pages identify partial runs separately from the last fully successful collection.
 
 ## Source listing policy
 

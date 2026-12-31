@@ -126,6 +126,8 @@ class _PublisherPage(Page):
             self._field = self._term
         elif "source-status" in classes:
             self._field = "source-status"
+        elif "collection-note" in classes:
+            self._field = "collection-note"
         elif "result-count" in classes:
             self._field = "result-count"
 
@@ -138,7 +140,7 @@ class _PublisherPage(Page):
 
     def handle_endtag(self, tag):
         super().handle_endtag(tag)
-        if tag in ("dt", "dd", "span", "strong"):
+        if tag in ("dt", "dd", "span", "strong", "p"):
             self._field = None
 
 
@@ -164,10 +166,19 @@ def _publisher(folder, children, routes):
     status = "Success" if meta["status"] == "success" else {
         "blocked": "Blocked", "failed": "Failed"}.get(meta.get("state"), "Fail")
 
+    partial = meta["status"] == "fail" and meta.get("partial") is True
+    if partial:
+        status = f"{status} · Partial" if status in ("Blocked", "Failed") else "Partial"
+
     base = f"{SITE}/sources/publisher/{slug}/"
     check(base in routes, f"Publisher missing from page sitemap: {slug}")
     page = _PublisherPage(get(base, "text/html").decode())
     page.validate(base)
+    if partial:
+        note = page.fields.get("collection-note", "")
+        check("processed verified updates" in note and
+              "may retain earlier unexpired records" in note,
+              f"Missing partial disclosure for {slug}")
     fields = {
         "Source identifier": slug, "source-status": status,
         "result-count": "1 result" if len(browse) == 1 else f"{len(browse)} results",
@@ -175,6 +186,8 @@ def _publisher(folder, children, routes):
     for key in ("last_attempt_at", "last_checked_at", "last_success_at"):
         value = (meta[key] or "Not provided") if key in meta else None
         fields[key.replace("_", " ")] = value
+    if "partial" in meta:
+        fields["partial"] = json.dumps(meta["partial"])
     error = meta.get("error")
     # publicMetadata can rewrite URLs, email addresses and credentials.
     if isinstance(error, str) and error.strip() and not re.search(
